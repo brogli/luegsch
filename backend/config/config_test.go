@@ -1,0 +1,95 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestCFG3_MissingFileCreatedWithDefaults(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.toml")
+	c, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(c, Default()) {
+		t.Errorf("got %+v", c)
+	}
+	if _, err := os.Stat(p); err != nil {
+		t.Errorf("file not created: %v", err)
+	}
+}
+
+func TestCFG4_SaveLoadRoundTrip(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.toml")
+	c := Default()
+	c.Username = "alice"
+	c.Repos = []string{"grp/sub/proj"}
+	c.Lists = append(c.Lists, List{Name: "x", Conditions: []Condition{
+		{Fact: ApprovalsAtLeast, Count: 2}, {Fact: Reviewer, User: "anybody", Negated: true},
+	}})
+	if err := Save(p, c); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, c) {
+		t.Errorf("got %+v want %+v", got, c)
+	}
+}
+
+func TestCFG7_InvalidFileRefusedAndUntouched(t *testing.T) {
+	cases := map[string]struct{ content, want string }{
+		"syntax":  {"port = ", "config.toml"},
+		"unknown": {"bogus = 1\n", "bogus"},
+		"port":    {"polling_interval_seconds = 1\nport = 0\n", "port"},
+		"fact":    {"polling_interval_seconds = 1\nport = 1\n[[lists]]\nname='a'\n[[lists.conditions]]\nfact='nope'\n", "unknown fact"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "config.toml")
+			os.WriteFile(p, []byte(tc.content), 0o644)
+			if _, err := Load(p); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want containing %q", err, tc.want)
+			}
+			if b, _ := os.ReadFile(p); string(b) != tc.content {
+				t.Error("file changed")
+			}
+		})
+	}
+}
+
+func TestCFG7_Validate(t *testing.T) {
+	ok := Default()
+	if err := ok.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	mut := map[string]func(*Config){
+		"interval":           func(c *Config) { c.PollingIntervalSeconds = 0 },
+		"port high":          func(c *Config) { c.Port = 65536 },
+		"repo":               func(c *Config) { c.Repos = []string{"proj"} },
+		"dup repo":           func(c *Config) { c.Repos = []string{"a/b", "a/b"} },
+		"empty name":         func(c *Config) { c.Lists = []List{{}} },
+		"user fact w/o user": func(c *Config) { c.Lists = []List{{Name: "a", Conditions: []Condition{{Fact: Author}}}} },
+		"count w/ user": func(c *Config) {
+			c.Lists = []List{{Name: "a", Conditions: []Condition{{Fact: ApprovalsAtLeast, User: "x"}}}}
+		},
+		"negative count": func(c *Config) {
+			c.Lists = []List{{Name: "a", Conditions: []Condition{{Fact: ApprovalsAtLeast, Count: -1}}}}
+		},
+		"none w/ user": func(c *Config) { c.Lists = []List{{Name: "a", Conditions: []Condition{{Fact: Draft, User: "x"}}}} },
+	}
+	for name, f := range mut {
+		t.Run(name, func(t *testing.T) {
+			c := Default()
+			f(&c)
+			if c.Validate() == nil {
+				t.Error("want error")
+			}
+		})
+	}
+}
