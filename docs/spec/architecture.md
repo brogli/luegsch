@@ -22,6 +22,7 @@
 - POLL-4: Polling never blocks serving the frontend.
 - POLL-5: On start, every repo is polled once right away, still one at a time.
 - POLL-6: Polls never overlap. If a poll runs past its slot, the next repo starts when it finishes.
+- POLL-7: The app starts at most one GitLab call every 2 seconds, across polling and discovery. This wins over POLL-1 and POLL-2: with many repos, each is polled less often than configured.
 
 ## Discovery
 

@@ -1,6 +1,7 @@
 package gitlab
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -170,5 +171,22 @@ func TestHost(t *testing.T) {
 	got, err := c.Host(t.Context())
 	if err != nil || got != "gitlab.example" {
 		t.Errorf("Host() = %q, %v; want gitlab.example", got, err)
+	}
+}
+
+// POLL-7: API calls pass the gate; reading glab's local config does not.
+func TestGateOnlySpacesAPICalls(t *testing.T) {
+	c := fakeGlab(t, `echo '{"username":"alice"}'`)
+	c.Gate = &Gate{Gap: time.Hour}
+	if _, err := c.User(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Host(t.Context()); err != nil {
+		t.Errorf("Host() err = %v, want no wait", err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+	defer cancel()
+	if _, err := c.User(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("second User() err = %v, want context.DeadlineExceeded", err)
 	}
 }
