@@ -48,6 +48,10 @@ _Avoid_: WIP
 **Reviewer**:
 A user assigned to review an MR.
 
+**Requested changes**:
+A reviewer's current review asks for changes before approving.
+_Avoid_: declined, rejected
+
 **Approval**:
 A user's approval of an MR.
 

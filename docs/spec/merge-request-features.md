@@ -38,6 +38,7 @@
 | `author`              | U         | U opened the MR.                                                                          |
 | `reviewer`            | U         | U is assigned as reviewer.                                                                |
 | `approved_by`         | U         | U has approved the MR.                                                                    |
+| `requested_changes_by` | U        | U's current review requests changes.                                                    |
 | `approvals_at_least`  | N         | The MR has at least N approvals.                                                          |
 | `has_unresolved_thread` | none    | At least one thread is unresolved.                                                        |
 | `awaiting_reply_from` | U         | An unresolved thread exists in which U has commented and whose last comment is not by U.  |
@@ -53,6 +54,6 @@ Examples:
 
 | Name                     | Conditions                                     |
 | ------------------------ | ---------------------------------------------- |
-| To review                | `reviewer me` AND NOT `approved_by me`         |
+| To review                | `reviewer me` AND NOT `approved_by me` AND NOT `requested_changes_by me` |
 | Awaiting my reply        | `awaiting_reply_from me`                       |
 | My MRs with open threads | `author me` AND `has_unresolved_thread`        |
