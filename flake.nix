@@ -95,10 +95,37 @@
             proxyVendor = true;
             vendorHash = "sha256-rJ2PmBHLQIBa1coHFBBtyERHwp6+o2zi3Z+kwikpPxE=";
             preBuild = ''
-              go generate ./...
+              cp -r --no-preserve=mode ${oas} oas
               cp -r ${frontend}/. web/dist/
             '';
+            # The module download needs neither the frontend nor generated code, so it runs in parallel.
+            # Its name leaves out the version, so a version bump does not invalidate the CI cache.
+            overrideModAttrs = _: {
+              name = "luegsch-go-modules";
+              preBuild = "";
+            };
             meta.mainProgram = "luegsch";
+          };
+          # Generated API code in its own derivation: rebuilt only when the API or Go deps change.
+          oas = pkgs.stdenvNoCC.mkDerivation {
+            name = "luegsch-oas";
+            src = fs.toSource {
+              root = ./.;
+              fileset = fs.unions [
+                ./api/openapi.yaml
+                ./backend/go.mod
+                ./backend/go.sum
+                ./backend/ogen.yml
+              ];
+            };
+            nativeBuildInputs = [ pkgs.go ];
+            buildPhase = ''
+              export HOME=$TMPDIR GOCACHE=$TMPDIR/go-cache GOFLAGS=-mod=mod GOSUMDB=off GOTOOLCHAIN=local CGO_ENABLED=0
+              export GOPROXY=file://${luegsch.goModules}
+              cd backend
+              go tool ogen --package oas --target $out --clean --config ogen.yml ../api/openapi.yaml
+            '';
+            dontInstall = true;
           };
         }
       );
