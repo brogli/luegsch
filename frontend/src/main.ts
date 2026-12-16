@@ -18,6 +18,7 @@ createApp(App)
           name: 'openvue',
           order: 'theme, base, openvue, components, utilities',
         },
+        darkModeSelector: '.app-dark',
       },
     },
   })

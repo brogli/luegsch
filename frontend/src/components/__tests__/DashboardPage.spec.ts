@@ -187,7 +187,9 @@ describe('DashboardPage', () => {
   })
 
   it('writes the conditions out under the list name (MR-14)', async () => {
-    expect((await mountWith(dashboard())).text()).toContain('Reviewer is me')
+    expect((await mountWith(dashboard())).find('[data-test="condition"]').text()).toMatch(
+      /reviewer\s*is\s*me/,
+    )
   })
 
   it('edits a list in place and saves it (MR-15)', async () => {
