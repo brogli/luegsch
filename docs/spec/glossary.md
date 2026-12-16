@@ -97,6 +97,10 @@ One MR in a list.
 **Settings**:
 The dialog that edits the manually added repos, the polling interval and the username.
 
+**Status line**:
+The line above the lists showing the latest polling or discovery event.
+_Avoid_: status bar, activity
+
 **Banner**:
 A notice at the top of the dashboard naming a problem.
 _Avoid_: toast, alert

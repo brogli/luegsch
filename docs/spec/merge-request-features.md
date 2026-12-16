@@ -9,7 +9,7 @@
 - MR-5: Rows are sorted by last-updated time, newest first. There are no sort controls.
 - MR-6: Clicking a row opens the MR in GitLab.
 - MR-7: Rows show as soon as their repo has been polled. Loading never blocks or hides a list. Until every polled repo has been polled once, whether the poll succeeded or failed, the list's header shows that it is still loading.
-- MR-8: The dashboard shows when each repo was last updated.
+- MR-8: A status line above the lists shows the latest event: discovering repos, polling a repo, or the last finished poll and how long ago it was. It unfolds into the polled repos, each marked as manually added or discovered, with its last poll time.
 - MR-9: If no repo is manually added or discovered, the dashboard prompts the user to add one.
 
 ## Managing lists
@@ -54,6 +54,7 @@ Examples:
 
 | Name                     | Conditions                                     |
 | ------------------------ | ---------------------------------------------- |
-| To review                | `reviewer me` AND NOT `approved_by me` AND NOT `requested_changes_by me` |
+| To review                | `reviewer me` AND NOT `approved_by me` AND NOT `requested_changes_by me` AND NOT `draft` |
 | Awaiting my reply        | `awaiting_reply_from me`                       |
-| My MRs with open threads | `author me` AND `has_unresolved_thread`        |
+| My MRs with open threads | `author me` AND `has_unresolved_thread` AND NOT `draft` |
+| My drafts                | `author me` AND `draft`                        |
