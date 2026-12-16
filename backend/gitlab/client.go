@@ -16,7 +16,7 @@ import (
 )
 
 var (
-	ErrGlabMissing      = errors.New("glab not found")
+	ErrGlabMissing      = errors.New("glab is not installed")
 	ErrNotAuthenticated = errors.New("glab is not authenticated")
 )
 
@@ -88,7 +88,7 @@ func (c Client) mergeRequest(ctx context.Context, repo string, n mrNode) (MergeR
 		Author:         n.Author.Username,
 		Reviewers:      n.Reviewers.usernames(),
 		ApprovedBy:     n.ApprovedBy.usernames(),
-		PipelineStatus: n.HeadPipeline.Status,
+		PipelineStatus: strings.ToLower(n.HeadPipeline.Status), // GraphQL enum is uppercase
 		UpdatedAt:      n.UpdatedAt,
 		Threads:        threads(discussions),
 	}, nil

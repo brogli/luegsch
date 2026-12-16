@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -31,7 +32,7 @@ func (f *fakePoller) Reconfigure(repos []string, _ time.Duration) { f.repos = re
 func newHandler(t *testing.T, path string, cfg config.Config, p Poller, user string, userErr error) http.Handler {
 	t.Helper()
 	s := New(path, cfg, p, func(context.Context) (string, error) { return user, userErr })
-	s.checkGlab(context.Background())
+	s.CheckGlab(context.Background())
 	h, err := Handler(s, cfg.Port, http.NotFoundHandler())
 	if err != nil {
 		t.Fatal(err)
@@ -137,6 +138,7 @@ func TestDashboard_MR2_ARCH6_ERR1(t *testing.T) {
 		{"", "alice", nil, 1, false},
 		{"bob", "alice", nil, 2, false},
 		{"bob", "", fmt.Errorf("%w: 401", gitlab.ErrNotAuthenticated), 2, true},
+		{"bob", "", errors.New("glab: boom"), 2, true}, // any failure, not just auth (ERR-1)
 	} {
 		cfg.Username = tc.username
 		h := newHandler(t, "", cfg, fp, tc.glabUser, tc.glabErr)

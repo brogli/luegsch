@@ -84,7 +84,7 @@ func (s *Server) GetDashboard(ctx context.Context) (*oas.Dashboard, error) {
 	}
 
 	d := &oas.Dashboard{GlabError: oas.NilString{Null: true}}
-	if errors.Is(glabErr, gitlab.ErrGlabMissing) || errors.Is(glabErr, gitlab.ErrNotAuthenticated) {
+	if glabErr != nil {
 		d.GlabError = oas.NewNilString(glabErr.Error())
 	}
 	for _, st := range statuses {
@@ -141,11 +141,11 @@ func (s *Server) config() config.Config {
 	return s.cfg
 }
 
-// Run checks glab's authenticated user until ctx ends.
+// Run rechecks glab's authenticated user until ctx ends. Call CheckGlab first so the user is known before serving.
 func (s *Server) Run(ctx context.Context) {
 	for {
 		delay := glabOKInterval
-		if s.checkGlab(ctx) != nil {
+		if _, err := s.glab(); err != nil {
 			delay = glabRetryInterval
 		}
 		select {
@@ -153,11 +153,12 @@ func (s *Server) Run(ctx context.Context) {
 			return
 		case <-time.After(delay):
 		}
+		s.CheckGlab(ctx)
 	}
 }
 
-// checkGlab refreshes the cached user and error. A failed check keeps the last known user.
-func (s *Server) checkGlab(ctx context.Context) error {
+// CheckGlab refreshes the cached user and error. A failed check keeps the last known user.
+func (s *Server) CheckGlab(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	user, err := s.user(ctx)
@@ -167,7 +168,6 @@ func (s *Server) checkGlab(ctx context.Context) error {
 		s.glabUser = user
 	}
 	s.glabErr = err
-	return err
 }
 
 // glab returns the cached result of the last check.

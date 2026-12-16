@@ -54,7 +54,7 @@ func TestFetch(t *testing.T) {
 	}
 	want := []MergeRequest{{
 		Repo: "g/p", IID: 1, Title: "One", WebURL: "https://gitlab.example/g/p/-/merge_requests/1", Draft: true,
-		Author: "alice", Reviewers: []string{"bob"}, ApprovedBy: []string{"carol"}, PipelineStatus: "SUCCESS",
+		Author: "alice", Reviewers: []string{"bob"}, ApprovedBy: []string{"carol"}, PipelineStatus: "success",
 		UpdatedAt: time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC),
 		Threads:   []Thread{{Resolvable: true, Notes: []Note{{Author: "bob"}}}},
 	}, {

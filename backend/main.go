@@ -46,6 +46,7 @@ func run() error {
 	}
 	p := poller.New(fetch, cfg.Repos, cfg.PollingInterval())
 	s := server.New(configPath, cfg, p, glab.User)
+	s.CheckGlab(context.Background()) // know "me" before the first request (ARCH-6)
 	handler, err := server.Handler(s, cfg.Port, web.Handler())
 	if err != nil {
 		return err
