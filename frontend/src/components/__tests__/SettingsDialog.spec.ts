@@ -9,7 +9,7 @@ const config: Config = {
   username: '',
   pollingIntervalSeconds: 60,
   repos: ['https://gitlab.com/group/app'],
-  lists: [{ name: 'To review', conditions: [{ fact: 'draft', negated: false }] }],
+  lists: [{ name: 'To review', groups: [{ conditions: [{ fact: 'draft', negated: false }] }] }],
 }
 
 const setup = async (putResponse: Response) => {

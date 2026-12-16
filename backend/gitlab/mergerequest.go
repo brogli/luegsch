@@ -27,7 +27,8 @@ type Thread struct {
 }
 
 type Comment struct {
-	Author string
+	Author   string
+	Mentions []string // usernames @-mentioned in the body
 }
 
 func (t Thread) Unresolved() bool { return t.Resolvable && !t.Resolved }

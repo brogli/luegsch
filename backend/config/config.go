@@ -23,6 +23,7 @@ const (
 	Draft               = "draft"
 	RequestedChangesBy  = "requested_changes_by"
 	Mergeable           = "mergeable"
+	Mentioned           = "mentioned"
 )
 
 // ParseRepoURL splits a repo URL like https://gitlab.com/group/sub/project into host and path (MR-17).
@@ -58,29 +59,30 @@ func Default() Config {
 		Port:                   8484,
 		Repos:                  []string{},
 		Lists: []List{
-			{Name: "To review", Conditions: []Condition{
+			{Name: "To review", Groups: []Group{{Conditions: []Condition{
 				{Fact: Reviewer, User: "me"},
 				{Fact: ApprovedBy, User: "me", Negated: true},
 				{Fact: RequestedChangesBy, User: "me", Negated: true},
 				{Fact: Draft, Negated: true},
+			}}}},
+			{Name: "Awaiting my reply", Groups: []Group{
+				{Conditions: []Condition{{Fact: AwaitingReplyFrom, User: "me"}}},
+				{Conditions: []Condition{{Fact: Mentioned, User: "me"}}},
 			}},
-			{Name: "Awaiting my reply", Conditions: []Condition{
-				{Fact: AwaitingReplyFrom, User: "me"},
-			}},
-			{Name: "My MRs with open threads", Conditions: []Condition{
+			{Name: "My MRs with open threads", Groups: []Group{{Conditions: []Condition{
 				{Fact: Author, User: "me"},
 				{Fact: HasUnresolvedThread},
 				{Fact: Draft, Negated: true},
-			}},
-			{Name: "Ready to merge", Conditions: []Condition{
+			}}}},
+			{Name: "Ready to merge", Groups: []Group{{Conditions: []Condition{
 				{Fact: Author, User: "me"},
 				{Fact: Mergeable},
 				{Fact: HasUnresolvedThread, Negated: true},
-			}},
-			{Name: "My drafts", Conditions: []Condition{
+			}}}},
+			{Name: "My drafts", Groups: []Group{{Conditions: []Condition{
 				{Fact: Author, User: "me"},
 				{Fact: Draft},
-			}},
+			}}}},
 		},
 	}
 }
@@ -136,9 +138,14 @@ func (c Config) Validate() error {
 		if l.Name == "" {
 			add("a list has an empty name")
 		}
-		for _, cond := range l.Conditions {
-			if err := cond.validate(); err != nil {
-				add("list %q: %w", l.Name, err)
+		if len(l.Groups) == 0 {
+			add("list %q has no condition group", l.Name)
+		}
+		for _, g := range l.Groups {
+			for _, cond := range g.Conditions {
+				if err := cond.validate(); err != nil {
+					add("list %q: %w", l.Name, err)
+				}
 			}
 		}
 	}
@@ -147,7 +154,7 @@ func (c Config) Validate() error {
 
 func (c Condition) validate() error {
 	switch c.Fact {
-	case Author, Reviewer, ApprovedBy, AwaitingReplyFrom, RequestedChangesBy:
+	case Author, Reviewer, ApprovedBy, AwaitingReplyFrom, RequestedChangesBy, Mentioned:
 		if c.User == "" || c.Count != 0 {
 			return fmt.Errorf("%s needs a user and no count", c.Fact)
 		}

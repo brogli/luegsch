@@ -152,7 +152,7 @@ func TestDashboard_MR2_ARCH6_ERR1(t *testing.T) {
 		{Repo: "g/p", IID: 2, Reviewers: []string{"bob"}},
 	}}
 	cfg := config.Default()
-	cfg.Lists = []config.List{{Name: "mine", Conditions: []config.Condition{{Fact: config.Reviewer, User: "me"}}}}
+	cfg.Lists = []config.List{{Name: "mine", Groups: []config.Group{{Conditions: []config.Condition{{Fact: config.Reviewer, User: "me"}}}}}}
 
 	for _, tc := range []struct {
 		username, glabUser string

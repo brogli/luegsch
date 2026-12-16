@@ -11,19 +11,27 @@ func apiConfig(c config.Config) oas.Config {
 	out := oas.Config{Username: c.Username, PollingIntervalSeconds: c.PollingIntervalSeconds, Repos: c.Repos}
 	for _, l := range c.Lists {
 		al := oas.List{Name: l.Name}
-		for _, cond := range l.Conditions {
-			ac := oas.Condition{Fact: oas.ConditionFact(cond.Fact), Negated: cond.Negated}
-			if cond.User != "" {
-				ac.User = oas.NewOptString(cond.User)
+		for _, g := range l.Groups {
+			ag := oas.ConditionGroup{Conditions: []oas.Condition{}}
+			for _, cond := range g.Conditions {
+				ag.Conditions = append(ag.Conditions, apiCondition(cond))
 			}
-			if cond.Fact == config.ApprovalsAtLeast {
-				ac.Count = oas.NewOptInt(cond.Count)
-			}
-			al.Conditions = append(al.Conditions, ac)
+			al.Groups = append(al.Groups, ag)
 		}
 		out.Lists = append(out.Lists, al)
 	}
 	return out
+}
+
+func apiCondition(c config.Condition) oas.Condition {
+	ac := oas.Condition{Fact: oas.ConditionFact(c.Fact), Negated: c.Negated}
+	if c.User != "" {
+		ac.User = oas.NewOptString(c.User)
+	}
+	if c.Fact == config.ApprovalsAtLeast {
+		ac.Count = oas.NewOptInt(c.Count)
+	}
+	return ac
 }
 
 // withEditable returns c with the settings editable in the app replaced by req's (CFG-6).
@@ -34,13 +42,17 @@ func withEditable(c config.Config, req *oas.Config) config.Config {
 	c.Lists = nil
 	for _, al := range req.Lists {
 		l := config.List{Name: al.Name}
-		for _, ac := range al.Conditions {
-			l.Conditions = append(l.Conditions, config.Condition{
-				Fact:    string(ac.Fact),
-				Negated: ac.Negated,
-				User:    ac.User.Or(""),
-				Count:   ac.Count.Or(0),
-			})
+		for _, ag := range al.Groups {
+			var g config.Group
+			for _, ac := range ag.Conditions {
+				g.Conditions = append(g.Conditions, config.Condition{
+					Fact:    string(ac.Fact),
+					Negated: ac.Negated,
+					User:    ac.User.Or(""),
+					Count:   ac.Count.Or(0),
+				})
+			}
+			l.Groups = append(l.Groups, g)
 		}
 		c.Lists = append(c.Lists, l)
 	}

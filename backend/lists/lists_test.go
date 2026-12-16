@@ -1,6 +1,7 @@
 package lists
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -99,7 +100,7 @@ func TestCOND_SpecExamplesAndDefaultLists(t *testing.T) {
 		{IID: 4, Author: "x", Reviewers: []string{"alice"}, ApprovedBy: []string{"alice"}, UpdatedAt: now},
 		{IID: 5, Author: "x", Reviewers: []string{"alice"}, Threads: []gitlab.Thread{thread(false, "alice", "x")}, UpdatedAt: now.Add(-2 * time.Hour)},
 	}
-	conds := func(cs ...config.Condition) config.List { return config.List{Conditions: cs} }
+	conds := func(cs ...config.Condition) config.List { return config.List{Groups: []config.Group{{Conditions: cs}}} }
 	ids := func(l config.List) []int {
 		var out []int
 		for _, mr := range Evaluate(l, mrs, "alice") {
@@ -128,4 +129,61 @@ func TestCOND_SpecExamplesAndDefaultLists(t *testing.T) {
 	eq(ids(d[1]), 5)
 	eq(ids(d[2]), 3)
 	eq(ids(conds()), 2, 4, 3, 5, 1)
+}
+
+// COND-1: a list matches an MR if any group matches all its conditions; an empty group matches everything.
+func TestCOND1_OrAcrossGroups(t *testing.T) {
+	mrs := []gitlab.MergeRequest{
+		{IID: 1, Author: "alice", Draft: true},
+		{IID: 2, Author: "alice"},
+		{IID: 3, Author: "bob", Reviewers: []string{"alice"}},
+		{IID: 4, Author: "bob"},
+	}
+	grp := func(cs ...config.Condition) config.Group { return config.Group{Conditions: cs} }
+	ids := func(gs ...config.Group) (out []int) {
+		for _, mr := range Evaluate(config.List{Groups: gs}, mrs, "alice") {
+			out = append(out, mr.IID)
+		}
+		slices.Sort(out)
+		return
+	}
+	drafts := grp(config.Condition{Fact: "author", User: "me"}, config.Condition{Fact: "draft"})
+	reviews := grp(config.Condition{Fact: "reviewer", User: "me"})
+	if got := ids(drafts, reviews); !slices.Equal(got, []int{1, 3}) {
+		t.Errorf("OR of groups = %v", got)
+	}
+	if got := ids(drafts, grp()); !slices.Equal(got, []int{1, 2, 3, 4}) {
+		t.Errorf("empty group = %v", got)
+	}
+}
+
+// COND-2, COND-3: mentioned.
+func TestCOND_Mentioned(t *testing.T) {
+	th := func(resolved bool, cs ...gitlab.Comment) gitlab.Thread {
+		return gitlab.Thread{Resolvable: true, Resolved: resolved, Comments: cs}
+	}
+	ping := gitlab.Comment{Author: "bob", Mentions: []string{"alice"}}
+	tests := []struct {
+		name string
+		t    gitlab.Thread
+		user string
+		want bool
+	}{
+		{"mentioned", th(false, ping), "alice", true},
+		{"anybody", th(false, ping), "anybody", true},
+		{"other user", th(false, ping), "carol", false},
+		{"resolved", th(true, ping), "alice", false},
+		{"already commented", th(false, ping, gitlab.Comment{Author: "alice"}), "alice", false},
+		{"anybody, mentioned user commented", th(false, ping, gitlab.Comment{Author: "alice"}), "anybody", false},
+		{"case-insensitive", th(false, gitlab.Comment{Author: "bob", Mentions: []string{"Alice"}}), "alice", true},
+		{"no mention", th(false, gitlab.Comment{Author: "bob"}), "anybody", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mr := gitlab.MergeRequest{Threads: []gitlab.Thread{tc.t}}
+			if got := Matches(config.Condition{Fact: config.Mentioned, User: tc.user}, mr, "x"); got != tc.want {
+				t.Errorf("got %v", got)
+			}
+		})
+	}
 }

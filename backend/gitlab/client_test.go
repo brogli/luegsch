@@ -29,7 +29,7 @@ const fetchScript = `case "$*" in
   "headPipeline":{"status":"SUCCESS"},
   "discussions":{"pageInfo":{"hasNextPage":false},"nodes":[
    {"resolvable":true,"resolved":false,"notes":{"pageInfo":{"hasNextPage":false},"nodes":[
-    {"system":false,"author":{"username":"bob"}},{"system":true,"author":{"username":"alice"}}]}},
+    {"system":false,"body":"ping @carol, mail a@b.de","author":{"username":"bob"}},{"system":true,"author":{"username":"alice"}}]}},
    {"resolvable":false,"resolved":false,"notes":{"pageInfo":{"hasNextPage":false},"nodes":[
     {"system":true,"author":{"username":"alice"}}]}}]}}]}}}}
 {"data":{"project":{"mergeRequests":{"pageInfo":{"hasNextPage":false,"endCursor":"y"},"nodes":[
@@ -56,7 +56,7 @@ func TestFetch(t *testing.T) {
 		Repo: "g/p", IID: 1, Title: "One", WebURL: "https://gitlab.example/g/p/-/merge_requests/1", Draft: true,
 		Author: "alice", Reviewers: []string{"bob", "eve"}, ApprovedBy: []string{"carol"}, RequestedChangesBy: []string{"bob"}, Mergeable: true, PipelineStatus: "success",
 		UpdatedAt: time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC),
-		Threads:   []Thread{{Resolvable: true, Comments: []Comment{{Author: "bob"}}}},
+		Threads:   []Thread{{Resolvable: true, Comments: []Comment{{Author: "bob", Mentions: []string{"carol"}}}}},
 	}, {
 		Repo: "g/p", IID: 2, Title: "Two", WebURL: "u2",
 		UpdatedAt: time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC),
@@ -113,17 +113,30 @@ func TestGlabMissing(t *testing.T) {
 	}
 }
 
-// DISC-1: authored, assigned and review-requested repos are merged, sorted and deduplicated.
+// DISC-1: authored, assigned, review-requested and to-do repos are merged, sorted and deduplicated.
 func TestDiscover(t *testing.T) {
 	c := fakeGlab(t, `case "$*" in
 *authoredMergeRequests*) echo '{"data":{"user":{"authoredMergeRequests":{"nodes":[{"project":{"fullPath":"g/b"}},{"project":{"fullPath":"g/a"}}]}}}}' ;;
 *assignedMergeRequests*) echo '{"data":{"user":{"assignedMergeRequests":{"nodes":[{"project":{"fullPath":"g/a"}}]}}}}' ;;
 *reviewRequestedMergeRequests*) echo '{"data":{"user":{"reviewRequestedMergeRequests":{"nodes":[{"project":{"fullPath":"h/s/c"}}]}}}}' ;;
+*currentUser*) echo '{"data":{"currentUser":{"username":"alice","todos":{"nodes":[{"targetEntity":{"state":"opened","project":{"fullPath":"g/todo"}}},{"targetEntity":{"state":"merged","project":{"fullPath":"g/merged"}}}]}}}}' ;;
 *) echo "unexpected args: $*" >&2; exit 2 ;;
 esac`)
 	got, err := c.Discover(t.Context(), "alice")
-	if want := []string{"g/a", "g/b", "h/s/c"}; err != nil || !reflect.DeepEqual(got, want) {
+	if want := []string{"g/a", "g/b", "g/todo", "h/s/c"}; err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("Discover() = %v, %v; want %v", got, err, want)
+	}
+}
+
+// DISC-1: to-dos of another user than glab's are skipped silently.
+func TestDiscoverTodosOfOtherUser(t *testing.T) {
+	c := fakeGlab(t, `case "$*" in
+*currentUser*) echo '{"data":{"currentUser":{"username":"alice","todos":{"nodes":[{"targetEntity":{"state":"opened","project":{"fullPath":"g/todo"}}}]}}}}' ;;
+*) echo '{"data":{"user":{}}}' ;;
+esac`)
+	got, err := c.Discover(t.Context(), "bob")
+	if err != nil || len(got) != 0 {
+		t.Errorf("Discover() = %v, %v; want none", got, err)
 	}
 }
 

@@ -28,7 +28,9 @@ const emit = defineEmits<{ done: [] }>()
 
 // MR-15, MR-16: edit one list in place; saving PUTs the whole config with that list replaced.
 const { data: config } = useGetConfig()
-const draft = ref<List | undefined>(props.isNew ? { name: '', conditions: [] } : undefined)
+const draft = ref<List | undefined>(
+  props.isNew ? { name: '', groups: [{ conditions: [] }] } : undefined,
+)
 const queryClient = useQueryClient()
 const { mutate, error, isPending, reset } = usePutConfig({
   mutation: {
@@ -93,7 +95,7 @@ const open = (e: DataTableRowClickEvent<MergeRequest>) =>
           :placeholder="t('list.name')"
           :aria-label="t('list.name')"
         />
-        <ConditionEditor v-model="draft.conditions" />
+        <ConditionEditor v-model="draft.groups" />
         <div class="flex gap-2">
           <Button :label="t('list.save')" :loading="isPending" @click="save" />
           <Button :label="t('list.cancel')" severity="secondary" @click="stop" />
@@ -114,7 +116,7 @@ const open = (e: DataTableRowClickEvent<MergeRequest>) =>
             <ProgressSpinner v-if="loading" class="!m-0 !size-4" :aria-label="t('list.loading')" />
           </h2>
           <p class="text-sm font-normal text-surface-500">
-            {{ describeConditions(config?.lists[index]?.conditions ?? [], t) }}
+            {{ describeConditions(config?.lists[index]?.groups ?? [], t) }}
           </p>
         </div>
         <Button

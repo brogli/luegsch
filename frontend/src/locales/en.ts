@@ -76,6 +76,9 @@ export default {
     count: 'Count',
     remove: 'Remove condition',
     add: 'Add condition',
+    or: 'OR',
+    addGroup: 'Add OR group',
+    removeGroup: 'Remove group',
     me: 'me',
     anybody: 'anybody',
     otherUser: 'username',
@@ -91,11 +94,13 @@ export default {
     draft: 'draft',
     requested_changes_by: 'changes requested by',
     mergeable: 'mergeable',
+    mentioned: 'mentioned',
   },
   // MR-14: condition text under list names; the first letter is capitalized in code.
   condition: {
-    none: 'All open MRs',
+    none: 'all open MRs',
     and: ' AND ',
+    or: ' OR ',
     author: 'author is {user}',
     author_not: 'author is not {user}',
     reviewer: 'reviewer is {user}',
@@ -114,6 +119,8 @@ export default {
     requested_changes_by_not: 'changes requested by not {user}',
     mergeable: 'mergeable',
     mergeable_not: 'not mergeable',
+    mentioned: 'mentioned {user}',
+    mentioned_not: 'not mentioned {user}',
   },
   time: {
     justNow: 'just now',

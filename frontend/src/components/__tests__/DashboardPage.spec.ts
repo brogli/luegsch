@@ -35,7 +35,12 @@ const config: Config = {
   username: '',
   pollingIntervalSeconds: 60,
   repos: ['group/app'],
-  lists: [{ name: 'To review', conditions: [{ fact: 'reviewer', user: 'me', negated: false }] }],
+  lists: [
+    {
+      name: 'To review',
+      groups: [{ conditions: [{ fact: 'reviewer', user: 'me', negated: false }] }],
+    },
+  ],
 }
 
 const mountWith = async (
@@ -248,7 +253,7 @@ describe('DashboardPage', () => {
   describe('when dashboard and config list counts differ', () => {
     const two: Config = {
       ...config,
-      lists: [config.lists[0]!, { name: 'Second', conditions: [] }],
+      lists: [config.lists[0]!, { name: 'Second', groups: [{ conditions: [] }] }],
     }
 
     it('appends a new list instead of overwriting one (MR-16)', async () => {

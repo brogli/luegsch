@@ -29,7 +29,62 @@ type discoveryPage struct {
 	Errors []struct{ Message string }
 }
 
-// Discover returns the sorted full paths of repos with an open MR that username authored, is assigned to or reviews (DISC-1).
+// Pending MR to-dos are readable for the authenticated user only (DISC-1).
+const todoQuery = `query($endCursor: String) {
+  currentUser {
+    username
+    todos(state: [pending], type: [MERGEREQUEST], first: 100, after: $endCursor) {
+      pageInfo { hasNextPage endCursor }
+      nodes { targetEntity { ... on MergeRequest { state project { fullPath } } } }
+    }
+  }
+}`
+
+type todoPage struct {
+	Data struct {
+		CurrentUser struct {
+			Username string
+			Todos    struct {
+				Nodes []struct {
+					TargetEntity struct {
+						State   string
+						Project struct{ FullPath string }
+					}
+				}
+			}
+		}
+	}
+	Errors []struct{ Message string }
+}
+
+// todoRepos returns the repos of username's pending to-dos on open MRs; none if username is not glab's user.
+func (c Client) todoRepos(ctx context.Context, username string) ([]string, error) {
+	out, err := c.glab(ctx, "api", "graphql", "--paginate", "--output", "ndjson", "-f", "query="+todoQuery)
+	if err != nil {
+		return nil, err
+	}
+	pages, err := decodeAll[todoPage](out)
+	if err != nil {
+		return nil, fmt.Errorf("parse GraphQL response: %w", err)
+	}
+	var repos []string
+	for _, p := range pages {
+		if len(p.Errors) > 0 {
+			return nil, fmt.Errorf("discover to-dos: %s", p.Errors[0].Message)
+		}
+		if p.Data.CurrentUser.Username != username {
+			return nil, nil
+		}
+		for _, n := range p.Data.CurrentUser.Todos.Nodes {
+			if n.TargetEntity.State == "opened" {
+				repos = append(repos, n.TargetEntity.Project.FullPath)
+			}
+		}
+	}
+	return repos, nil
+}
+
+// Discover returns the sorted full paths of repos with an open MR that username authored, is assigned to or reviews, or that has a pending to-do of username (DISC-1).
 func (c Client) Discover(ctx context.Context, username string) ([]string, error) {
 	var repos []string
 	for _, conn := range discoveryConnections {
@@ -51,6 +106,11 @@ func (c Client) Discover(ctx context.Context, username string) ([]string, error)
 			}
 		}
 	}
+	todo, err := c.todoRepos(ctx, username)
+	if err != nil {
+		return nil, err
+	}
+	repos = append(repos, todo...)
 	slices.Sort(repos)
 	return slices.Compact(repos), nil
 }

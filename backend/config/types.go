@@ -12,7 +12,12 @@ type Config struct {
 }
 
 type List struct {
-	Name       string      `toml:"name"`
+	Name   string  `toml:"name"`
+	Groups []Group `toml:"groups"`
+}
+
+// Group is a condition group: conditions joined by AND. A list's groups are joined by OR (COND-1).
+type Group struct {
 	Conditions []Condition `toml:"conditions"`
 }
 

@@ -22,7 +22,7 @@ const mrQuery = `query($path: ID!, $endCursor: String) {
             resolvable resolved
             notes(first: 100) {
               pageInfo { hasNextPage }
-              nodes { system author { username } }
+              nodes { system body author { username } }
             }
           }
         }
@@ -138,5 +138,6 @@ type discussion struct {
 
 type note struct {
 	System bool
+	Body   string
 	Author user
 }

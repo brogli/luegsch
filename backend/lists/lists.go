@@ -3,6 +3,7 @@ package lists
 
 import (
 	"slices"
+	"strings"
 
 	"luegsch/config"
 	"luegsch/gitlab"
@@ -37,6 +38,8 @@ func fact(c config.Condition, mr gitlab.MergeRequest, me string) bool {
 		return slices.ContainsFunc(mr.Threads, gitlab.Thread.Unresolved)
 	case config.AwaitingReplyFrom:
 		return slices.ContainsFunc(mr.Threads, func(t gitlab.Thread) bool { return awaitingReply(t, u) })
+	case config.Mentioned:
+		return slices.ContainsFunc(mr.Threads, func(t gitlab.Thread) bool { return mentioned(t, u) })
 	case config.Draft:
 		return mr.Draft
 	}
@@ -63,14 +66,35 @@ func awaitingReply(t gitlab.Thread, u string) bool {
 	return last != u && slices.ContainsFunc(t.Comments, func(c gitlab.Comment) bool { return c.Author == u })
 }
 
-// Evaluate returns the MRs matching all conditions (COND-1), newest first (MR-5).
+// mentioned: unresolved, a comment mentions u, and u has not commented in it.
+func mentioned(t gitlab.Thread, u string) bool {
+	if !t.Unresolved() {
+		return false
+	}
+	for _, c := range t.Comments {
+		for _, m := range c.Mentions {
+			// Mentions are typed by hand; GitLab usernames are case-insensitive.
+			if (u == anybody || strings.EqualFold(m, u)) && !slices.ContainsFunc(t.Comments, func(o gitlab.Comment) bool { return strings.EqualFold(o.Author, m) }) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Evaluate returns the MRs matching any condition group (COND-1), newest first (MR-5).
 func Evaluate(l config.List, mrs []gitlab.MergeRequest, me string) []gitlab.MergeRequest {
 	out := []gitlab.MergeRequest{}
 	for _, mr := range mrs {
-		if !slices.ContainsFunc(l.Conditions, func(c config.Condition) bool { return !Matches(c, mr, me) }) {
+		if slices.ContainsFunc(l.Groups, func(g config.Group) bool { return matchesAll(g, mr, me) }) {
 			out = append(out, mr)
 		}
 	}
 	slices.SortStableFunc(out, func(a, b gitlab.MergeRequest) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
 	return out
+}
+
+// matchesAll reports whether mr matches every condition of g.
+func matchesAll(g config.Group, mr gitlab.MergeRequest, me string) bool {
+	return !slices.ContainsFunc(g.Conditions, func(c config.Condition) bool { return !Matches(c, mr, me) })
 }
