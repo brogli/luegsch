@@ -115,10 +115,10 @@ func threads(ds []discussion) []Thread {
 		t := Thread{Resolvable: d.Resolvable, Resolved: d.Resolved}
 		for _, n := range d.Notes {
 			if !n.System {
-				t.Notes = append(t.Notes, Note{Author: n.Author.Username})
+				t.Comments = append(t.Comments, Comment{Author: n.Author.Username})
 			}
 		}
-		if len(t.Notes) > 0 {
+		if len(t.Comments) > 0 {
 			ts = append(ts, t)
 		}
 	}

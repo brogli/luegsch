@@ -48,15 +48,15 @@ func inUsers(users []string, u string) bool {
 
 // awaitingReply: unresolved, u commented, and the last comment is not by u.
 func awaitingReply(t gitlab.Thread, u string) bool {
-	if !t.Unresolved() || len(t.Notes) == 0 {
+	if !t.Unresolved() || len(t.Comments) == 0 {
 		return false
 	}
-	last := t.Notes[len(t.Notes)-1].Author
+	last := t.Comments[len(t.Comments)-1].Author
 	if u == anybody {
 		// Someone other than the last author commented earlier.
-		return slices.ContainsFunc(t.Notes, func(n gitlab.Note) bool { return n.Author != last })
+		return slices.ContainsFunc(t.Comments, func(c gitlab.Comment) bool { return c.Author != last })
 	}
-	return last != u && slices.ContainsFunc(t.Notes, func(n gitlab.Note) bool { return n.Author == u })
+	return last != u && slices.ContainsFunc(t.Comments, func(c gitlab.Comment) bool { return c.Author == u })
 }
 
 // Evaluate returns the MRs matching all conditions (COND-1), newest first (MR-5).

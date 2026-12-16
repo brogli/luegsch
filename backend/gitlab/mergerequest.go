@@ -17,14 +17,14 @@ type MergeRequest struct {
 	Threads        []Thread
 }
 
-// Thread is a discussion. Notes holds comments only; system notes are dropped (COND-4).
+// Thread holds comments only; system notes are dropped (COND-4).
 type Thread struct {
 	Resolvable bool
 	Resolved   bool
-	Notes      []Note
+	Comments   []Comment
 }
 
-type Note struct {
+type Comment struct {
 	Author string
 }
 

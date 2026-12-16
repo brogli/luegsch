@@ -11,7 +11,7 @@ import (
 func thread(resolved bool, authors ...string) gitlab.Thread {
 	t := gitlab.Thread{Resolvable: true, Resolved: resolved}
 	for _, a := range authors {
-		t.Notes = append(t.Notes, gitlab.Note{Author: a})
+		t.Comments = append(t.Comments, gitlab.Comment{Author: a})
 	}
 	return t
 }
@@ -21,7 +21,7 @@ func TestCOND_Matches(t *testing.T) {
 		Author: "alice", Reviewers: []string{"bob"}, ApprovedBy: []string{"carol", "dan"}, Draft: true,
 		Threads: []gitlab.Thread{thread(false, "bob", "alice"), thread(true, "carol", "dan")},
 	}
-	empty := gitlab.MergeRequest{Author: "zed", Threads: []gitlab.Thread{{Resolvable: false, Notes: []gitlab.Note{{Author: "x"}}}}}
+	empty := gitlab.MergeRequest{Author: "zed", Threads: []gitlab.Thread{{Resolvable: false, Comments: []gitlab.Comment{{Author: "x"}}}}}
 	c := func(fact, user string, count int, neg bool) config.Condition {
 		return config.Condition{Fact: fact, User: user, Count: count, Negated: neg}
 	}

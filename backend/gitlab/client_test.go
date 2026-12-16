@@ -56,11 +56,11 @@ func TestFetch(t *testing.T) {
 		Repo: "g/p", IID: 1, Title: "One", WebURL: "https://gitlab.example/g/p/-/merge_requests/1", Draft: true,
 		Author: "alice", Reviewers: []string{"bob"}, ApprovedBy: []string{"carol"}, PipelineStatus: "success",
 		UpdatedAt: time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC),
-		Threads:   []Thread{{Resolvable: true, Notes: []Note{{Author: "bob"}}}},
+		Threads:   []Thread{{Resolvable: true, Comments: []Comment{{Author: "bob"}}}},
 	}, {
 		Repo: "g/p", IID: 2, Title: "Two", WebURL: "u2",
 		UpdatedAt: time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC),
-		Threads:   []Thread{{Resolvable: true, Resolved: true, Notes: []Note{{Author: "bob"}, {Author: "alice"}}}},
+		Threads:   []Thread{{Resolvable: true, Resolved: true, Comments: []Comment{{Author: "bob"}, {Author: "alice"}}}},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
