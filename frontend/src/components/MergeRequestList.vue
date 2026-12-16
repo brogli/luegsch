@@ -4,7 +4,6 @@ import { useI18n } from 'vue-i18n'
 import { useQueryClient } from '@tanstack/vue-query'
 import Badge from 'openvue/badge'
 import Button from 'openvue/button'
-import InputText from 'openvue/inputtext'
 import ProgressSpinner from 'openvue/progressspinner'
 import Panel from 'openvue/panel'
 import Message from 'openvue/message'
@@ -18,8 +17,7 @@ import {
   type ListResult,
   type MergeRequest,
 } from '@/api/generated/api'
-import { describeConditions } from '@/conditionText'
-import ConditionEditor from './ConditionEditor.vue'
+import ConditionChips from './ConditionChips.vue'
 import TimeAgo from './TimeAgo.vue'
 
 const { t, te } = useI18n()
@@ -88,38 +86,37 @@ const open = (e: DataTableRowClickEvent<MergeRequest>) =>
     :pt="{ contentWrapper: { class: 'min-w-0' }, content: { class: '!p-0' } }"
   >
     <template #header>
-      <div v-if="draft" class="flex flex-1 flex-col gap-2">
-        <Message v-if="error" severity="error">{{ error.detail ?? error.title }}</Message>
-        <InputText
-          v-model="draft.name"
-          :placeholder="t('list.name')"
-          :aria-label="t('list.name')"
-        />
-        <ConditionEditor v-model="draft.groups" />
-        <div class="flex gap-2">
-          <Button :label="t('list.save')" :loading="isPending" @click="save" />
-          <Button :label="t('list.cancel')" severity="secondary" @click="stop" />
-          <Button
-            :label="t('list.remove')"
-            severity="danger"
-            text
-            class="ml-auto"
-            @click="remove"
-          />
-        </div>
-      </div>
-      <div v-else class="flex flex-1 items-start gap-2">
-        <div>
+      <!-- MR-15, MR-21: edit mode keeps the header's layout; name and conditions become editable in place. -->
+      <div class="flex flex-1 items-start gap-2">
+        <div class="min-w-0">
           <h2 class="flex items-center gap-2 text-lg font-semibold">
-            {{ list.name }}
+            <input
+              v-if="draft"
+              v-model="draft.name"
+              :placeholder="t('list.name')"
+              :aria-label="t('list.name')"
+              :size="draft.name.length || t('list.name').length"
+              class="field-sizing-content border-b border-dashed border-surface-400 outline-none focus:border-primary"
+            />
+            <span v-else class="border-b border-transparent">{{ list.name }}</span>
             <Badge :value="list.mergeRequests.length" severity="secondary" />
             <ProgressSpinner v-if="loading" class="!m-0 !size-4" :aria-label="t('list.loading')" />
           </h2>
-          <p class="text-sm font-normal text-surface-500">
-            {{ describeConditions(config?.lists[index]?.groups ?? [], t) }}
-          </p>
+          <ConditionChips
+            :model-value="draft?.groups ?? config?.lists[index]?.groups ?? []"
+            :editable="!!draft"
+          />
+          <Message v-if="error" severity="error" class="mt-2">
+            {{ error.detail ?? error.title }}
+          </Message>
         </div>
+        <template v-if="draft">
+          <Button :label="t('list.save')" :loading="isPending" size="small" @click="save" />
+          <Button :label="t('list.cancel')" severity="secondary" size="small" @click="stop" />
+          <Button :label="t('list.remove')" severity="danger" text size="small" @click="remove" />
+        </template>
         <Button
+          v-else
           icon="oi oi-pencil"
           severity="secondary"
           text

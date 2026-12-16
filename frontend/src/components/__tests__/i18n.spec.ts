@@ -5,10 +5,9 @@ import { i18n } from '@/i18n'
 const { t, te } = i18n.global
 
 describe('messages', () => {
-  it('name every fact for the editor and the condition text (TECH-7, MR-14)', () => {
+  it('name every fact for the condition chips (TECH-7, MR-14)', () => {
     for (const fact of Object.values(ConditionFact)) {
-      for (const key of [`fact.${fact}`, `condition.${fact}`, `condition.${fact}_not`])
-        expect(te(key)).toBe(true)
+      expect(te(`fact.${fact}`)).toBe(true)
     }
   })
 

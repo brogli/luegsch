@@ -3,3 +3,6 @@
 @import 'tailwindcss';
 
 @plugin 'tailwindcss-primeui';
+
+/* MR-20: dark mode follows the class useDark sets, not only the system preference. */
+@custom-variant dark (&:where(.app-dark, .app-dark *));
