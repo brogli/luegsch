@@ -1,0 +1,148 @@
+openapi: 3.1.0
+info:
+  title: luegsch
+  version: 0.1.0
+paths:
+  /api/dashboard:
+    get:
+      operationId: getDashboard
+      summary: Repo poll status and every configured list, evaluated against the snapshot.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dashboard" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/config:
+    get:
+      operationId: getConfig
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Config" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      operationId: putConfig
+      summary: Saves the editable settings to config.toml and applies them immediately.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Config" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Config" }
+        default: { $ref: "#/components/responses/Problem" }
+components:
+  responses:
+    Problem:
+      description: Error (RFC 9457)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    Problem:
+      type: object
+      required: [title, status]
+      properties:
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+    Config:
+      description: The settings editable in the app. `port` is file-only.
+      type: object
+      required: [username, pollingIntervalSeconds, repos, lists]
+      properties:
+        username:
+          type: string
+          description: GitLab username meant by "me". Empty means glab's authenticated user.
+        pollingIntervalSeconds: { type: integer, minimum: 1 }
+        repos:
+          type: array
+          items: { type: string, description: "group/project" }
+        lists:
+          type: array
+          items: { $ref: "#/components/schemas/List" }
+    List:
+      type: object
+      required: [name, conditions]
+      properties:
+        name: { type: string, minLength: 1 }
+        conditions:
+          type: array
+          items: { $ref: "#/components/schemas/Condition" }
+    Condition:
+      type: object
+      required: [fact, negated]
+      properties:
+        fact:
+          type: string
+          enum: [author, reviewer, approved_by, approvals_at_least, has_unresolved_thread, awaiting_reply, draft]
+        negated: { type: boolean }
+        user:
+          type: string
+          description: For user facts. "me", "anybody" or a GitLab username.
+        count:
+          type: integer
+          minimum: 0
+          description: For approvals_at_least.
+    Dashboard:
+      type: object
+      required: [glabError, repos, lists]
+      properties:
+        glabError:
+          type: [string, "null"]
+          description: Set when glab is missing or not authenticated.
+        repos:
+          type: array
+          items: { $ref: "#/components/schemas/RepoStatus" }
+        lists:
+          type: array
+          items: { $ref: "#/components/schemas/ListResult" }
+    RepoStatus:
+      description: A repo is polled once lastUpdated or error is set.
+      type: object
+      required: [name, lastUpdated, error]
+      properties:
+        name: { type: string }
+        lastUpdated:
+          type: [string, "null"]
+          format: date-time
+          description: Time of the last successful poll.
+        error:
+          type: [string, "null"]
+          description: Error of the last poll, null if it succeeded.
+    ListResult:
+      type: object
+      required: [name, mergeRequests]
+      properties:
+        name: { type: string }
+        mergeRequests:
+          description: Sorted by updatedAt, newest first.
+          type: array
+          items: { $ref: "#/components/schemas/MergeRequest" }
+    MergeRequest:
+      type: object
+      required: [repo, iid, title, webUrl, draft, author, reviewers, approvals, unresolvedThreads, pipelineStatus, updatedAt]
+      properties:
+        repo: { type: string }
+        iid: { type: integer }
+        title: { type: string }
+        webUrl: { type: string }
+        draft: { type: boolean }
+        author: { type: string }
+        reviewers:
+          type: array
+          items: { type: string }
+        approvals: { type: integer }
+        unresolvedThreads: { type: integer }
+        pipelineStatus:
+          type: [string, "null"]
+          description: GitLab head pipeline status, null without a pipeline.
+        updatedAt: { type: string, format: date-time }

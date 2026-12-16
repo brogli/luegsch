@@ -1,0 +1,8 @@
+config.toml
+result
+node_modules/
+frontend/dist/
+frontend/src/api/generated/
+backend/oas/
+backend/web/dist/*
+!backend/web/dist/.gitkeep
