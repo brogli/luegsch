@@ -20,9 +20,12 @@ import (
 	"luegsch/poller"
 )
 
-// glabCheckInterval is how often Run asks glab for the authenticated user,
-// so a fixed glab clears the error banner without a restart (ERR-1).
-const glabCheckInterval = 15 * time.Second
+// Run rechecks glab's authenticated user often while failing, so a fixed glab
+// clears the error banner without a restart (ERR-1), and rarely once it works.
+const (
+	glabRetryInterval = 15 * time.Second
+	glabOKInterval    = 5 * time.Minute
+)
 
 type Poller interface {
 	Snapshot() ([]gitlab.MergeRequest, []poller.RepoStatus)
@@ -34,10 +37,8 @@ type Server struct {
 	poller Poller
 	user   func(ctx context.Context) (string, error)
 
-	mu  sync.Mutex
-	cfg config.Config
-
-	glabMu   sync.Mutex
+	mu       sync.Mutex
+	cfg      config.Config
 	glabUser string
 	glabErr  error
 }
@@ -140,38 +141,39 @@ func (s *Server) config() config.Config {
 	return s.cfg
 }
 
-// Run checks glab's authenticated user now and every glabCheckInterval until ctx ends.
+// Run checks glab's authenticated user until ctx ends.
 func (s *Server) Run(ctx context.Context) {
-	s.checkGlab(ctx)
-	t := time.NewTicker(glabCheckInterval)
-	defer t.Stop()
 	for {
+		delay := glabOKInterval
+		if s.checkGlab(ctx) != nil {
+			delay = glabRetryInterval
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
-			s.checkGlab(ctx)
+		case <-time.After(delay):
 		}
 	}
 }
 
 // checkGlab refreshes the cached user and error. A failed check keeps the last known user.
-func (s *Server) checkGlab(ctx context.Context) {
+func (s *Server) checkGlab(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	user, err := s.user(ctx)
-	s.glabMu.Lock()
-	defer s.glabMu.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err == nil {
 		s.glabUser = user
 	}
 	s.glabErr = err
+	return err
 }
 
 // glab returns the cached result of the last check.
 func (s *Server) glab() (string, error) {
-	s.glabMu.Lock()
-	defer s.glabMu.Unlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.glabUser, s.glabErr
 }
 

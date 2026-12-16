@@ -23,9 +23,7 @@ const (
 )
 
 var (
-	userFacts = map[string]bool{Author: true, Reviewer: true, ApprovedBy: true, AwaitingReply: true}
-	noneFacts = map[string]bool{HasUnresolvedThread: true, Draft: true}
-	repoRe    = regexp.MustCompile(`^[^/\s]+(/[^/\s]+)+$`)
+	repoRe = regexp.MustCompile(`^[^/\s]+(/[^/\s]+)+$`)
 )
 
 // Default returns the configuration used when config.toml is missing (CFG-3, MR-12).
@@ -110,16 +108,16 @@ func (c Config) Validate() error {
 }
 
 func (c Condition) validate() error {
-	switch {
-	case userFacts[c.Fact]:
+	switch c.Fact {
+	case Author, Reviewer, ApprovedBy, AwaitingReply:
 		if c.User == "" || c.Count != 0 {
 			return fmt.Errorf("%s needs a user and no count", c.Fact)
 		}
-	case c.Fact == ApprovalsAtLeast:
+	case ApprovalsAtLeast:
 		if c.User != "" || c.Count < 0 {
 			return fmt.Errorf("%s needs a count >= 0 and no user", c.Fact)
 		}
-	case noneFacts[c.Fact]:
+	case HasUnresolvedThread, Draft:
 		if c.User != "" || c.Count != 0 {
 			return fmt.Errorf("%s takes no parameter", c.Fact)
 		}
