@@ -52,6 +52,10 @@ A user assigned to review an MR.
 A reviewer's current review asks for changes before approving.
 _Avoid_: declined, rejected
 
+**Mergeable**:
+An MR GitLab would merge right now, with every merge check passing.
+_Avoid_: ready, approved
+
 **Approval**:
 A user's approval of an MR.
 

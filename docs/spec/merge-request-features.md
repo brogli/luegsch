@@ -20,6 +20,7 @@
 - MR-14: Under each list's name, its conditions are written out in words, e.g. "Reviewer is me AND approved by not me".
 - MR-15: An edit button next to a list's name and conditions switches them into edit mode. There the button becomes a save and a cancel button. Save applies the change; cancel discards it.
 - MR-16: In edit mode a list can be removed. An add button below the lists adds a new list and opens it in edit mode.
+- MR-18: Each list can be folded. A folded list still shows its header: name, MR count and loading state. Lists start unfolded; folding is not remembered.
 
 ## Settings
 
@@ -43,6 +44,7 @@
 | `has_unresolved_thread` | none    | At least one thread is unresolved.                                                        |
 | `awaiting_reply_from` | U         | An unresolved thread exists in which U has commented and whose last comment is not by U.  |
 | `draft`               | none      | The MR is a draft.                                                                        |
+| `mergeable`           | none      | GitLab says the MR can be merged now.                                                     |
 
 Examples:
 
@@ -57,4 +59,5 @@ Examples:
 | To review                | `reviewer me` AND NOT `approved_by me` AND NOT `requested_changes_by me` AND NOT `draft` |
 | Awaiting my reply        | `awaiting_reply_from me`                       |
 | My MRs with open threads | `author me` AND `has_unresolved_thread` AND NOT `draft` |
+| Ready to merge           | `author me` AND `mergeable` AND NOT `has_unresolved_thread` |
 | My drafts                | `author me` AND `draft`                        |
