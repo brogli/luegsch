@@ -45,6 +45,7 @@ Everything but `port` can be edited in the app. Saving in the app rewrites the f
 - It rejects every request that is not addressed to its own local address (Host header check). Web pages open in your browser cannot read or change its data (DNS rebinding protection).
 - It has no authentication. Frontend and API are served from the same origin.
 - It never writes to GitLab.
+- Its dependencies are only updated to versions that have been public for at least 7 days, so a compromised release is likely caught before it gets in (supply chain protection).
 
 ## Development
 

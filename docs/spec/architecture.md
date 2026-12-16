@@ -13,6 +13,7 @@
 
 - SEC-1: A web page open in the user's browser cannot read data from the app or change it. The server rejects every request that is not addressed to its own local address.
 - SEC-2: The API has no authentication. Frontend and API are served from the same origin.
+- SEC-3: A dependency version is adopted only once it has been public for at least 7 days, so a compromised release is likely caught first. This covers transitive dependencies. Tools from nixpkgs are exempt.
 
 ## Polling
 
