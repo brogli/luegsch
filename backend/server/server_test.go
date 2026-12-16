@@ -19,8 +19,9 @@ import (
 )
 
 type fakePoller struct {
-	mrs   []gitlab.MergeRequest
-	repos []string
+	mrs          []gitlab.MergeRequest
+	repos        []string
+	rediscovered int
 }
 
 type fakeGlab struct {
@@ -40,6 +41,8 @@ func (f *fakePoller) Snapshot() poller.Snapshot {
 		DiscoveryErr: errors.New("discovery boom"),
 	}
 }
+
+func (f *fakePoller) Rediscover() { f.rediscovered++ }
 
 func (f *fakePoller) Reconfigure(repos []string, _ time.Duration) { f.repos = repos }
 
@@ -196,5 +199,67 @@ func TestUnknownAPIRoute(t *testing.T) {
 		if w.Header().Get("Content-Type") != "application/problem+json" {
 			t.Errorf("status %d: content type %q", w.Code, w.Header().Get("Content-Type"))
 		}
+	}
+}
+
+func TestDISC2_ARCH6_RediscoverOnGlabRecoveryAndUsernameChange(t *testing.T) {
+	p := &fakePoller{}
+	cli := &flakyGlab{err: errors.New("down")}
+	s := New(filepath.Join(t.TempDir(), "config.toml"), config.Default(), p, cli, "v")
+	s.CheckGlab(context.Background())
+	if p.rediscovered != 0 {
+		t.Fatalf("rediscovered while failing: %d", p.rediscovered)
+	}
+	cli.err = nil
+	s.CheckGlab(context.Background())
+	if p.rediscovered != 1 {
+		t.Errorf("after recovery: %d, want 1", p.rediscovered)
+	}
+	s.CheckGlab(context.Background())
+	if p.rediscovered != 1 {
+		t.Errorf("rediscovered without a recovery: %d", p.rediscovered)
+	}
+	if _, err := s.PutConfig(context.Background(), &oas.Config{Username: "bob", PollingIntervalSeconds: 60}); err != nil {
+		t.Fatal(err)
+	}
+	if p.rediscovered != 2 {
+		t.Errorf("after username change: %d, want 2", p.rediscovered)
+	}
+}
+
+type flakyGlab struct{ err error }
+
+func (f *flakyGlab) User(context.Context) (string, error) { return "me", f.err }
+func (f *flakyGlab) Host(context.Context) (string, error) { return "gitlab.com", nil }
+
+func TestMR17_ARCH7_RepoHostBlocksPolling(t *testing.T) {
+	cfg := config.Default()
+	cfg.Repos = []string{"https://other.example/g/p", "https://gitlab.com/g/q"}
+	s := New(filepath.Join(t.TempDir(), "config.toml"), cfg, &fakePoller{}, fakeGlab{user: "me"}, "v") // host unknown
+	s.CheckGlab(context.Background())
+	if err := s.CheckRepoHost("g/p"); err == nil {
+		t.Error("polling allowed while the host is unknown")
+	}
+	s.cli = fakeGlab{user: "me", host: "gitlab.com"}
+	s.CheckGlab(context.Background())
+	if err := s.CheckRepoHost("g/p"); err == nil || !strings.Contains(err.Error(), "gitlab.com") {
+		t.Errorf("other-host repo: %v", err)
+	}
+	if err := s.CheckRepoHost("g/q"); err != nil {
+		t.Errorf("same-host repo: %v", err)
+	}
+	if err := s.CheckRepoHost("discovered/repo"); err != nil {
+		t.Errorf("discovered repo: %v", err)
+	}
+}
+
+func TestMR17_PutConfigAcceptsReposWhileHostUnknown(t *testing.T) {
+	s := New(filepath.Join(t.TempDir(), "config.toml"), config.Default(), &fakePoller{}, fakeGlab{user: "me"}, "v")
+	s.CheckGlab(context.Background())
+	if _, err := s.PutConfig(context.Background(), &oas.Config{PollingIntervalSeconds: 60, Repos: []string{"https://gitlab.com/g/p"}}); err != nil {
+		t.Fatalf("settings must stay editable while glab fails: %v", err)
+	}
+	if err := s.CheckRepoHost("g/p"); err == nil {
+		t.Error("polling allowed while the host is unknown")
 	}
 }

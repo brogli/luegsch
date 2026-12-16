@@ -245,3 +245,30 @@ func TestDISC4_FailureKeepsLastDiscoveredAndReportsError_MR8(t *testing.T) {
 		}
 	})
 }
+
+func TestMR8_FinishedDiscoveryRestoresPreviousEvent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := New(newFake().fetch, func(context.Context) ([]string, error) { return nil, nil }, nil, time.Hour)
+		stop := run(p)
+		defer stop()
+		synctest.Wait()
+		if ev := p.Snapshot().Event; ev != nil {
+			t.Errorf("event = %+v, want none", ev)
+		}
+	})
+}
+
+func TestDISC2_RediscoverRunsDiscoveryNow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n := 0
+		p := New(newFake().fetch, func(context.Context) ([]string, error) { n++; return nil, nil }, nil, time.Hour)
+		stop := run(p)
+		defer stop()
+		synctest.Wait()
+		p.Rediscover()
+		synctest.Wait()
+		if n != 2 {
+			t.Errorf("discoveries = %d, want 2", n)
+		}
+	})
+}

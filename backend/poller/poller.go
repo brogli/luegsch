@@ -49,9 +49,10 @@ type RepoStatus struct {
 func (s RepoStatus) Polled() bool { return !s.LastUpdated.IsZero() || s.Err != nil }
 
 type Poller struct {
-	fetch    Fetch
-	discover Discover // nil: no discovery
-	wake     chan struct{}
+	fetch      Fetch
+	discover   Discover // nil: no discovery
+	wake       chan struct{}
+	rediscover chan struct{}
 
 	mu           sync.Mutex
 	manual       []string
@@ -71,7 +72,7 @@ type repoState struct {
 }
 
 func New(fetch Fetch, discover Discover, manual []string, interval time.Duration) *Poller {
-	p := &Poller{fetch: fetch, discover: discover, wake: make(chan struct{}, 1), state: map[string]*repoState{}}
+	p := &Poller{fetch: fetch, discover: discover, wake: make(chan struct{}, 1), rediscover: make(chan struct{}, 1), state: map[string]*repoState{}}
 	p.Reconfigure(manual, interval)
 	return p
 }
@@ -108,17 +109,26 @@ func (p *Poller) discoverEvery(ctx context.Context) {
 			return
 		case <-time.After(discoveryInterval):
 			p.runDiscovery(ctx)
+		case <-p.rediscover:
+			p.runDiscovery(ctx)
 		}
 	}
 }
 
 func (p *Poller) runDiscovery(ctx context.Context) {
-	p.setEvent(Discovering, "")
+	p.mu.Lock()
+	before := p.event
+	p.setEventLocked(Discovering, "")
+	discovering := p.event
+	p.mu.Unlock()
 	repos, err := p.discover(ctx)
 	if ctx.Err() != nil {
 		return
 	}
 	p.mu.Lock()
+	if p.event == discovering { // nothing newer happened meanwhile (MR-8)
+		p.event = before
+	}
 	p.discoveryErr = err
 	if err == nil {
 		p.discovered = repos
@@ -172,6 +182,14 @@ func (p *Poller) rebuild() {
 		state[r] = s
 	}
 	p.state = state
+}
+
+// Rediscover runs a discovery now instead of at the next interval (DISC-2). Never blocks.
+func (p *Poller) Rediscover() {
+	select {
+	case p.rediscover <- struct{}{}:
+	default:
+	}
 }
 
 func (p *Poller) poke() {

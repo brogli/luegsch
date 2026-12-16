@@ -138,6 +138,13 @@ describe('DashboardPage', () => {
     expect((await mountWith(dashboard({ repos: [] }))).text()).toContain('No repo configured')
   })
 
+  it('shows discovering instead of the add-repo prompt during the first discovery (MR-8, MR-9)', async () => {
+    const status = { kind: 'discovering', repo: null, at: '2026-12-16T08:00:00Z' } as const
+    const text = (await mountWith(dashboard({ repos: [], status }))).text()
+    expect(text).toContain('Discovering repos…')
+    expect(text).not.toContain('No repo configured')
+  })
+
   it('shows a banner for a discovery error (DISC-4)', async () => {
     const text = (await mountWith(dashboard({ discoveryError: 'no group access' }))).text()
     expect(text).toContain('Repo discovery failed: no group access')

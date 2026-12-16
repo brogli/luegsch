@@ -45,7 +45,7 @@ const allReposPolled = computed(() => repos.value.every((r) => r.lastUpdated || 
 
     <ProgressSpinner v-if="!data && !error" />
     <template v-else-if="data">
-      <Message v-if="!repos.length" severity="info">
+      <Message v-if="!repos.length && data.status?.kind !== 'discovering'" severity="info">
         {{ t('dashboard.noRepos') }}
         <Button
           :label="t('dashboard.addRepoInSettings')"
@@ -54,7 +54,6 @@ const allReposPolled = computed(() => repos.value.every((r) => r.lastUpdated || 
         />
       </Message>
       <Panel
-        v-else
         toggleable
         collapsed
         class="text-sm"

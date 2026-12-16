@@ -30,6 +30,7 @@ const (
 type Poller interface {
 	Snapshot() poller.Snapshot
 	Reconfigure(repos []string, interval time.Duration)
+	Rediscover()
 }
 
 // Glab is what the server needs from the glab CLI.
@@ -125,21 +126,44 @@ func (s *Server) PutConfig(ctx context.Context, req *oas.Config) (*oas.Config, e
 	if err := config.Save(s.path, cfg); err != nil {
 		return nil, err
 	}
+	usernameChanged := cfg.Username != s.cfg.Username
 	s.cfg = cfg
+	if usernameChanged {
+		s.poller.Rediscover() // "me" changed (ARCH-6)
+	}
 	s.poller.Reconfigure(cfg.RepoPaths(), cfg.PollingInterval())
 	c := apiConfig(cfg)
 	return &c, nil
 }
 
 // checkHost rejects repos outside glab's default host (ARCH-7, MR-17). Caller holds mu.
-// Skipped while the host is unknown (glab failing); the error banner covers that (ERR-1).
 func (s *Server) checkHost(repos []string) error {
 	if s.glabHost == "" {
-		return nil
+		return nil // CheckRepoHost keeps such repos from being polled until the host is known
 	}
 	for _, r := range repos {
 		if host, _, _ := config.ParseRepoURL(r); host != s.glabHost {
 			return invalidError{fmt.Errorf("repo %q is not on glab's host %s", r, s.glabHost)}
+		}
+	}
+	return nil
+}
+
+// CheckRepoHost fails for a manually added repo whose URL is not on glab's host (ARCH-7, MR-17).
+// Discovered repos are not in the config and always live on glab's host.
+func (s *Server) CheckRepoHost(repo string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, r := range s.cfg.Repos {
+		host, path, _ := config.ParseRepoURL(r)
+		if path != repo {
+			continue
+		}
+		if s.glabHost == "" {
+			return errors.New("glab's host is unknown")
+		}
+		if host != s.glabHost {
+			return fmt.Errorf("repo is not on glab's host %s", s.glabHost)
 		}
 	}
 	return nil
@@ -222,7 +246,11 @@ func (s *Server) CheckGlab(ctx context.Context) {
 			s.glabHost = host
 		}
 	}
+	recovered := err == nil && s.glabErr != nil
 	s.glabErr = err
+	if recovered {
+		s.poller.Rediscover() // the failed discovery would otherwise wait for the next interval (DISC-2)
+	}
 }
 
 func problem(code int) oas.Problem {

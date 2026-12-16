@@ -39,12 +39,15 @@ func run() error {
 		return err
 	}
 	glab := gitlab.Client{}
+	var s *server.Server
 	fetch := func(ctx context.Context, repo string) ([]gitlab.MergeRequest, error) {
+		if err := s.CheckRepoHost(repo); err != nil {
+			return nil, err
+		}
 		ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 		defer cancel()
 		return glab.Fetch(ctx, repo)
 	}
-	var s *server.Server
 	discover := func(ctx context.Context) ([]string, error) {
 		me, err := s.Me()
 		if err != nil {
