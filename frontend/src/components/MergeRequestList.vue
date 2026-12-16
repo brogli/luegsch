@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { formatTimeAgo } from '@vueuse/core'
 import Badge from 'openvue/badge'
 import Column from 'openvue/column'
 import DataTable, { type DataTableRowClickEvent } from 'openvue/datatable'
 import Tag from 'openvue/tag'
 import type { ListResult, MergeRequest } from '@/api/generated/api'
+import TimeAgo from './TimeAgo.vue'
 
-defineProps<{ list: ListResult; loading: boolean; now: Date }>()
+defineProps<{ list: ListResult; loading: boolean }>()
 
 const pipelineSeverity: Record<string, string> = {
   success: 'success',
@@ -55,9 +55,7 @@ const open = (e: DataTableRowClickEvent<MergeRequest>) =>
     </Column>
     <Column header="Updated">
       <template #body="{ data }">
-        <time :datetime="data.updatedAt" :title="data.updatedAt">
-          {{ formatTimeAgo(new Date(data.updatedAt), {}, now) }}
-        </time>
+        <TimeAgo :time="data.updatedAt" />
       </template>
     </Column>
   </DataTable>
