@@ -30,9 +30,9 @@ const fetchScript = `case "$*" in
   "headPipeline":{"status":"SUCCESS"},
   "discussions":{"pageInfo":{"hasNextPage":false},"nodes":[
    {"resolvable":true,"resolved":false,"notes":{"pageInfo":{"hasNextPage":false},"nodes":[
-    {"system":false,"body":"ping @carol, mail a@b.de","author":{"username":"bob"}},{"system":true,"author":{"username":"alice"}}]}},
+    {"system":false,"body":"ping @carol, mail a@b.de","author":{"username":"bob"}},{"system":true,"body":"requested review from @eve","author":{"username":"alice"}}]}},
    {"resolvable":false,"resolved":false,"notes":{"pageInfo":{"hasNextPage":false},"nodes":[
-    {"system":true,"author":{"username":"alice"}}]}}]}}]}}}}
+    {"system":true,"body":"mentioned in issue #2, cc @eve","author":{"username":"alice"}}]}}]}}]}}}}
 {"data":{"project":{"mergeRequests":{"pageInfo":{"hasNextPage":false,"endCursor":"y"},"nodes":[
  {"iid":"2","title":"Two","webUrl":"u2","draft":false,"updatedAt":"2026-12-15T10:00:00Z",
   "author":null,"reviewers":{"nodes":[]},"approvedBy":{"nodes":[]},"headPipeline":null,
