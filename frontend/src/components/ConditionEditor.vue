@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import Button from 'openvue/button'
 import InputNumber from 'openvue/inputnumber'
 import InputText from 'openvue/inputtext'
@@ -6,15 +7,17 @@ import Select from 'openvue/select'
 import ToggleSwitch from 'openvue/toggleswitch'
 import { ConditionFact, type Condition } from '@/api/generated/api'
 
+const { t } = useI18n()
+
 // COND-1: flat AND list. Mutates the conditions in place (the parent owns a draft).
 const conditions = defineModel<Condition[]>({ required: true })
 
-const facts = Object.values(ConditionFact)
-const userFacts: ConditionFact[] = ['author', 'reviewer', 'approved_by', 'awaiting_reply']
+const facts = Object.values(ConditionFact).map((value) => ({ value, label: t(`fact.${value}`) }))
+const userFacts: ConditionFact[] = ['author', 'reviewer', 'approved_by', 'awaiting_reply_from']
 const userChoices = [
-  { label: 'me', value: 'me' },
-  { label: 'anybody', value: 'anybody' },
-  { label: 'username', value: 'username' },
+  { label: t('editor.me'), value: 'me' },
+  { label: t('editor.anybody'), value: 'anybody' },
+  { label: t('editor.otherUser'), value: 'username' },
 ]
 
 const userChoice = (c: Condition) => (c.user === 'me' || c.user === 'anybody' ? c.user : 'username')
@@ -43,11 +46,13 @@ const add = () => conditions.value.push({ fact: 'draft', negated: false })
       <Select
         :model-value="c.fact"
         :options="facts"
-        aria-label="Fact"
+        option-label="label"
+        option-value="value"
+        :aria-label="t('editor.fact')"
         @update:model-value="setFact(c, $event)"
       />
       <label class="flex items-center gap-1 text-sm">
-        <ToggleSwitch v-model="c.negated" /> NOT
+        <ToggleSwitch v-model="c.negated" /> {{ t('editor.not') }}
       </label>
       <template v-if="userFacts.includes(c.fact)">
         <Select
@@ -55,32 +60,32 @@ const add = () => conditions.value.push({ fact: 'draft', negated: false })
           :options="userChoices"
           option-label="label"
           option-value="value"
-          aria-label="User"
+          :aria-label="t('editor.user')"
           @update:model-value="setUserChoice(c, $event)"
         />
         <InputText
           v-if="userChoice(c) === 'username'"
           v-model="c.user"
-          placeholder="GitLab username"
-          aria-label="Username"
+          :placeholder="t('editor.usernamePlaceholder')"
+          :aria-label="t('editor.username')"
         />
       </template>
       <InputNumber
         v-else-if="c.fact === 'approvals_at_least'"
         v-model="c.count"
         :min="0"
-        aria-label="Count"
+        :aria-label="t('editor.count')"
       />
       <Button
         icon="oi oi-trash"
         severity="secondary"
         text
-        aria-label="Remove condition"
+        :aria-label="t('editor.remove')"
         @click="conditions.splice(i, 1)"
       />
     </div>
     <Button
-      label="Add condition"
+      :label="t('editor.add')"
       icon="oi oi-plus"
       severity="secondary"
       text

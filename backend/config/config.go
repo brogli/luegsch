@@ -18,7 +18,7 @@ const (
 	ApprovedBy          = "approved_by"
 	ApprovalsAtLeast    = "approvals_at_least"
 	HasUnresolvedThread = "has_unresolved_thread"
-	AwaitingReply       = "awaiting_reply"
+	AwaitingReplyFrom   = "awaiting_reply_from"
 	Draft               = "draft"
 )
 
@@ -38,7 +38,7 @@ func Default() Config {
 				{Fact: ApprovedBy, User: "me", Negated: true},
 			}},
 			{Name: "Awaiting my reply", Conditions: []Condition{
-				{Fact: AwaitingReply, User: "me"},
+				{Fact: AwaitingReplyFrom, User: "me"},
 			}},
 			{Name: "My MRs with open threads", Conditions: []Condition{
 				{Fact: Author, User: "me"},
@@ -109,7 +109,7 @@ func (c Config) Validate() error {
 
 func (c Condition) validate() error {
 	switch c.Fact {
-	case Author, Reviewer, ApprovedBy, AwaitingReply:
+	case Author, Reviewer, ApprovedBy, AwaitingReplyFrom:
 		if c.User == "" || c.Count != 0 {
 			return fmt.Errorf("%s needs a user and no count", c.Fact)
 		}

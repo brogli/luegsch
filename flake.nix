@@ -49,7 +49,7 @@
               inherit pnpm;
               sourceRoot = "${finalAttrs.src.name}/frontend";
               fetcherVersion = 5;
-              hash = "sha256-3LDGuS8ZQ238OgVmCLAwIFlcZXSHz4SHBcZBkgsAb3Q=";
+              hash = "sha256-NjrogpIKWMZ+O9UYm3cfGEGKOaxAY6Zqq/+zrscYsnQ=";
             };
             nativeBuildInputs = [
               pkgs.nodejs

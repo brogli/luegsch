@@ -47,10 +47,10 @@ func TestCOND_Matches(t *testing.T) {
 		{"has_unresolved_thread none", c("has_unresolved_thread", "", 0, false), empty, false},
 		{"draft", c("draft", "", 0, false), mr, true},
 		{"draft not", c("draft", "", 0, false), empty, false},
-		{"awaiting_reply bob (alice replied)", c("awaiting_reply", "bob", 0, false), mr, true},
-		{"awaiting_reply alice (last author)", c("awaiting_reply", "alice", 0, false), mr, false},
-		{"awaiting_reply anybody", c("awaiting_reply", "anybody", 0, false), mr, true},
-		{"awaiting_reply anybody none", c("awaiting_reply", "anybody", 0, false), empty, false},
+		{"awaiting_reply_from bob (alice replied)", c("awaiting_reply_from", "bob", 0, false), mr, true},
+		{"awaiting_reply_from alice (last author)", c("awaiting_reply_from", "alice", 0, false), mr, false},
+		{"awaiting_reply_from anybody", c("awaiting_reply_from", "anybody", 0, false), mr, true},
+		{"awaiting_reply_from anybody none", c("awaiting_reply_from", "anybody", 0, false), empty, false},
 		{"negation", c("draft", "", 0, true), mr, false},
 		{"negation anybody", c("reviewer", "anybody", 0, true), empty, true},
 		{"unknown fact", c("nope", "", 0, false), mr, false},
@@ -64,10 +64,10 @@ func TestCOND_Matches(t *testing.T) {
 	}
 }
 
-func TestCOND_AwaitingReply(t *testing.T) {
+func TestCOND_AwaitingReplyFrom(t *testing.T) {
 	// alice commented, bob replied last: alice awaits reply.
 	mr := gitlab.MergeRequest{Threads: []gitlab.Thread{thread(false, "alice", "bob")}}
-	cond := config.Condition{Fact: "awaiting_reply", User: "me"}
+	cond := config.Condition{Fact: "awaiting_reply_from", User: "me"}
 	if !Matches(cond, mr, "alice") {
 		t.Error("alice should await reply")
 	}
@@ -114,7 +114,7 @@ func TestCOND_SpecExamplesAndDefaultLists(t *testing.T) {
 	// spec examples
 	eq(ids(conds(config.Condition{Fact: "reviewer", User: "alice"}, config.Condition{Fact: "approvals_at_least", Count: 2})), 1)
 	eq(ids(conds(config.Condition{Fact: "author", User: "alice"}, config.Condition{Fact: "reviewer", User: "anybody", Negated: true})), 2)
-	eq(ids(conds(config.Condition{Fact: "awaiting_reply", User: "alice"})), 5) // MR-5 order irrelevant: single hit
+	eq(ids(conds(config.Condition{Fact: "awaiting_reply_from", User: "alice"})), 5) // MR-5 order irrelevant: single hit
 	// default lists (MR-12), newest first (MR-5)
 	d := config.Default().Lists
 	eq(ids(d[0]), 5, 1)

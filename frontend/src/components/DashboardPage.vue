@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import Message from 'openvue/message'
 import ProgressSpinner from 'openvue/progressspinner'
 import { useGetConfig, useGetDashboard } from '@/api/generated/api'
@@ -7,6 +8,7 @@ import Button from 'openvue/button'
 import MergeRequestList from './MergeRequestList.vue'
 import TimeAgo from './TimeAgo.vue'
 
+const { t } = useI18n()
 defineEmits<{ openSettings: [] }>()
 
 const { data, error } = useGetDashboard({ query: { refetchInterval: 5000 } }) // REF-1
@@ -22,23 +24,31 @@ const allReposPolled = computed(() => repos.value.every((r) => r.lastUpdated || 
 
 <template>
   <div class="flex flex-col gap-6">
-    <Message v-if="error" severity="error">Backend request failed: {{ error.title }}</Message>
-    <Message v-if="data?.glabError" severity="error">glab: {{ data.glabError }}</Message>
+    <Message v-if="error" severity="error">{{
+      t('dashboard.backendFailed', { title: error.title })
+    }}</Message>
+    <Message v-if="data?.glabError" severity="error">{{
+      t('dashboard.glabError', { error: data.glabError })
+    }}</Message>
     <Message v-for="repo in repos.filter((r) => r.error)" :key="repo.name" severity="error">
-      Polling {{ repo.name }} failed: {{ repo.error }}
+      {{ t('dashboard.pollFailed', { repo: repo.name, error: repo.error }) }}
     </Message>
 
     <ProgressSpinner v-if="!data && !error" />
     <template v-else-if="data">
       <Message v-if="!repos.length" severity="info">
-        No repo configured.
-        <Button label="Add one in the settings" variant="link" @click="$emit('openSettings')" />
+        {{ t('dashboard.noRepos') }}
+        <Button
+          :label="t('dashboard.addRepoInSettings')"
+          variant="link"
+          @click="$emit('openSettings')"
+        />
       </Message>
       <ul v-else class="flex flex-wrap gap-x-6 gap-y-1 text-sm text-surface-500">
         <li v-for="repo in repos" :key="repo.name">
           {{ repo.name }}:
           <TimeAgo v-if="repo.lastUpdated" :time="repo.lastUpdated" />
-          <template v-else>not polled yet</template>
+          <template v-else>{{ t('dashboard.notPolled') }}</template>
         </li>
       </ul>
 
@@ -59,7 +69,7 @@ const allReposPolled = computed(() => repos.value.every((r) => r.lastUpdated || 
       />
       <Button
         v-if="!adding"
-        label="Add list"
+        :label="t('dashboard.addList')"
         icon="oi oi-plus"
         severity="secondary"
         class="self-start"

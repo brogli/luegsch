@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, toRaw, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useQueryClient } from '@tanstack/vue-query'
 import Button from 'openvue/button'
 import Dialog from 'openvue/dialog'
@@ -8,6 +9,7 @@ import InputText from 'openvue/inputtext'
 import Message from 'openvue/message'
 import { useGetConfig, usePutConfig, type Config } from '@/api/generated/api'
 
+const { t } = useI18n()
 const visible = defineModel<boolean>('visible', { required: true })
 
 // MR-13: saving PUTs the whole config.
@@ -40,46 +42,51 @@ const save = () => draft.value && mutate({ data: draft.value })
 </script>
 
 <template>
-  <Dialog v-model:visible="visible" modal header="Settings" class="w-full max-w-3xl">
+  <Dialog v-model:visible="visible" modal :header="t('settings.title')" class="w-full max-w-3xl">
     <form v-if="draft" class="flex flex-col gap-6" @submit.prevent="save">
       <Message v-if="error" severity="error">{{ error.detail ?? error.title }}</Message>
 
       <section class="flex flex-col gap-2">
-        <h3 class="font-semibold">Repos</h3>
+        <h3 class="font-semibold">{{ t('settings.repos') }}</h3>
         <div v-for="(repo, i) in draft.repos" :key="repo" class="flex items-center gap-2">
           <span class="grow">{{ repo }}</span>
           <Button
             icon="oi oi-trash"
             severity="secondary"
             text
-            :aria-label="`Remove ${repo}`"
+            :aria-label="t('settings.removeRepo', { repo })"
             @click="draft.repos.splice(i, 1)"
           />
         </div>
         <div class="flex gap-2">
           <InputText
             v-model="newRepo"
-            placeholder="group/project"
-            aria-label="New repo"
+            :placeholder="t('settings.repoPlaceholder')"
+            :aria-label="t('settings.newRepo')"
             class="grow"
             @keydown.enter.prevent="addRepo"
           />
-          <Button label="Add repo" icon="oi oi-plus" severity="secondary" @click="addRepo" />
+          <Button
+            :label="t('settings.addRepo')"
+            icon="oi oi-plus"
+            severity="secondary"
+            @click="addRepo"
+          />
         </div>
       </section>
 
       <section class="flex flex-wrap gap-4">
         <label class="flex flex-col gap-1">
-          Polling interval (seconds)
+          {{ t('settings.pollingInterval') }}
           <InputNumber v-model="draft.pollingIntervalSeconds" :min="1" />
         </label>
         <label class="flex flex-col gap-1">
-          Username (empty = glab user)
+          {{ t('settings.username') }}
           <InputText v-model="draft.username" />
         </label>
       </section>
 
-      <Button type="submit" label="Save" :loading="isPending" class="self-end" />
+      <Button type="submit" :label="t('settings.save')" :loading="isPending" class="self-end" />
     </form>
   </Dialog>
 </template>

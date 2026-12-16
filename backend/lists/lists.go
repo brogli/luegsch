@@ -31,7 +31,7 @@ func fact(c config.Condition, mr gitlab.MergeRequest, me string) bool {
 		return len(mr.ApprovedBy) >= c.Count
 	case config.HasUnresolvedThread:
 		return slices.ContainsFunc(mr.Threads, gitlab.Thread.Unresolved)
-	case config.AwaitingReply:
+	case config.AwaitingReplyFrom:
 		return slices.ContainsFunc(mr.Threads, func(t gitlab.Thread) bool { return awaitingReply(t, u) })
 	case config.Draft:
 		return mr.Draft

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, toRaw } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useQueryClient } from '@tanstack/vue-query'
 import Badge from 'openvue/badge'
 import Button from 'openvue/button'
@@ -19,6 +20,7 @@ import { describeConditions } from '@/conditionText'
 import ConditionEditor from './ConditionEditor.vue'
 import TimeAgo from './TimeAgo.vue'
 
+const { t } = useI18n()
 const props = defineProps<{ list: ListResult; index: number; loading: boolean; isNew?: boolean }>()
 const emit = defineEmits<{ done: [] }>()
 
@@ -50,7 +52,7 @@ const save = () => {
 }
 const remove = () => {
   if (props.isNew) return stop()
-  if (confirm(`Remove list "${props.list.name}"?`))
+  if (confirm(t('list.confirmRemove', { name: props.list.name })))
     put(config.value!.lists.filter((_, i) => i !== props.index))
 }
 
@@ -71,12 +73,22 @@ const open = (e: DataTableRowClickEvent<MergeRequest>) =>
     <template #header>
       <div v-if="draft" class="flex flex-col gap-2">
         <Message v-if="error" severity="error">{{ error.detail ?? error.title }}</Message>
-        <InputText v-model="draft.name" placeholder="List name" aria-label="List name" />
+        <InputText
+          v-model="draft.name"
+          :placeholder="t('list.name')"
+          :aria-label="t('list.name')"
+        />
         <ConditionEditor v-model="draft.conditions" />
         <div class="flex gap-2">
-          <Button label="Save" :loading="isPending" @click="save" />
-          <Button label="Cancel" severity="secondary" @click="stop" />
-          <Button label="Remove" severity="danger" text class="ml-auto" @click="remove" />
+          <Button :label="t('list.save')" :loading="isPending" @click="save" />
+          <Button :label="t('list.cancel')" severity="secondary" @click="stop" />
+          <Button
+            :label="t('list.remove')"
+            severity="danger"
+            text
+            class="ml-auto"
+            @click="remove"
+          />
         </div>
       </div>
       <div v-else class="flex items-start gap-2">
@@ -86,45 +98,45 @@ const open = (e: DataTableRowClickEvent<MergeRequest>) =>
             <Badge :value="list.mergeRequests.length" severity="secondary" />
           </h2>
           <p class="text-sm font-normal text-surface-500">
-            {{ describeConditions(config?.lists[index]?.conditions ?? []) }}
+            {{ describeConditions(config?.lists[index]?.conditions ?? [], t) }}
           </p>
         </div>
         <Button
           icon="oi oi-pencil"
           severity="secondary"
           text
-          aria-label="Edit list"
+          :aria-label="t('list.edit')"
           :disabled="!config"
           @click="edit"
         />
       </div>
     </template>
-    <template #empty>No merge requests.</template>
-    <Column header="Title">
+    <template #empty>{{ t('list.empty') }}</template>
+    <Column :header="t('columns.title')">
       <template #body="{ data }">
         <a :href="data.webUrl" target="_blank" rel="noopener" class="hover:underline" @click.stop>
           {{ data.title }}
         </a>
-        <Tag v-if="data.draft" value="draft" severity="secondary" class="ml-2" />
+        <Tag v-if="data.draft" :value="t('list.draft')" severity="secondary" class="ml-2" />
       </template>
     </Column>
-    <Column field="repo" header="Repo" />
-    <Column field="author" header="Author" />
-    <Column header="Reviewers">
+    <Column field="repo" :header="t('columns.repo')" />
+    <Column field="author" :header="t('columns.author')" />
+    <Column :header="t('columns.reviewers')">
       <template #body="{ data }">{{ data.reviewers.join(', ') }}</template>
     </Column>
-    <Column field="approvals" header="Approvals" />
-    <Column field="unresolvedThreads" header="Unresolved threads" />
-    <Column header="Pipeline">
+    <Column field="approvals" :header="t('columns.approvals')" />
+    <Column field="unresolvedThreads" :header="t('columns.unresolvedThreads')" />
+    <Column :header="t('columns.pipeline')">
       <template #body="{ data }">
         <Tag
           v-if="data.pipelineStatus"
-          :value="data.pipelineStatus"
+          :value="t(`pipeline.${data.pipelineStatus}`)"
           :severity="pipelineSeverity[data.pipelineStatus] ?? 'secondary'"
         />
       </template>
     </Column>
-    <Column header="Updated">
+    <Column :header="t('columns.updated')">
       <template #body="{ data }">
         <TimeAgo :time="data.updatedAt" />
       </template>

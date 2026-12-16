@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import Button from 'openvue/button'
 import DashboardPage from './components/DashboardPage.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
 
+const { t } = useI18n()
 const settingsOpen = ref(false)
 </script>
 
@@ -16,7 +18,7 @@ const settingsOpen = ref(false)
           icon="oi oi-cog"
           severity="secondary"
           text
-          aria-label="Settings"
+          :aria-label="t('app.settings')"
           @click="settingsOpen = true"
         />
       </div>

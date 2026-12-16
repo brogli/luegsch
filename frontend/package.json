@@ -25,7 +25,8 @@
     "@tanstack/vue-query": "5.108.7",
     "@vueuse/core": "15.1.0",
     "openvue": "1.2.0",
-    "vue": "3.5.47"
+    "vue": "3.5.47",
+    "vue-i18n": "11.4.27"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",

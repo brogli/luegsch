@@ -90,7 +90,7 @@ components:
               approved_by,
               approvals_at_least,
               has_unresolved_thread,
-              awaiting_reply,
+              awaiting_reply_from,
               draft,
             ]
         negated: { type: boolean }

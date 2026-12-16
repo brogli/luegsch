@@ -6,6 +6,7 @@ import OpenVue from 'openvue/config'
 import { VueQueryPlugin } from '@tanstack/vue-query'
 
 import App from './App.vue'
+import { i18n } from './i18n'
 import { AppPreset } from './theme/preset'
 
 createApp(App)
@@ -20,5 +21,6 @@ createApp(App)
       },
     },
   })
+  .use(i18n)
   .use(VueQueryPlugin)
   .mount('#app')
