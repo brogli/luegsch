@@ -14,13 +14,16 @@
 
 ## Managing lists
 
-- MR-10: Lists can be added, edited (name and conditions) and removed in the GUI. Their order cannot be changed in the GUI.
+- MR-10: Lists can be added, edited (name and conditions) and removed on the page. Their order cannot be changed in the GUI.
 - MR-11: Conditions are built by clicking, not by typing a query.
 - MR-12: The app comes with the default lists below.
+- MR-14: Under each list's name, its conditions are written out in words, e.g. "Reviewer is me AND approved by not me".
+- MR-15: An edit button next to a list's name and conditions switches them into edit mode. There the button becomes a save and a cancel button. Save applies the change; cancel discards it.
+- MR-16: In edit mode a list can be removed. An add button below the lists adds a new list and opens it in edit mode.
 
 ## Settings
 
-- MR-13: A settings dialog edits the repos, the polling interval and the username.
+- MR-13: A settings dialog edits the repos, the polling interval and the username. It does not edit lists.
 
 ## Conditions
 
