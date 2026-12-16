@@ -4,7 +4,10 @@ import { formatTimeAgo, useIntervalFn, useNow } from '@vueuse/core'
 import Message from 'openvue/message'
 import ProgressSpinner from 'openvue/progressspinner'
 import { useGetDashboard } from '@/api/generated/api'
+import Button from 'openvue/button'
 import MergeRequestList from './MergeRequestList.vue'
+
+defineEmits<{ openSettings: [] }>()
 
 const { data, error } = useGetDashboard({ query: { refetchInterval: 5000 } }) // REF-1
 const now = useNow({ scheduler: (cb) => useIntervalFn(cb, 30_000) })
@@ -24,7 +27,8 @@ const allReposPolled = computed(() => repos.value.every((r) => r.lastUpdated || 
     <ProgressSpinner v-if="!data && !error" />
     <template v-else-if="data">
       <Message v-if="!repos.length" severity="info">
-        No repo configured. Add one in the settings.
+        No repo configured.
+        <Button label="Add one in the settings" variant="link" @click="$emit('openSettings')" />
       </Message>
       <ul v-else class="flex flex-wrap gap-x-6 gap-y-1 text-sm text-surface-500">
         <li v-for="repo in repos" :key="repo.name">
