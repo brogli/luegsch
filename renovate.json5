@@ -1,0 +1,67 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:best-practices"],
+  minimumReleaseAge: "7 days",
+  // No gomodTidy: generated ogen code is not checked in, so tidy would drop its imports from go.mod.
+  postUpdateOptions: [],
+  nix: { enabled: true },
+  platformAutomerge: false,
+  lockFileMaintenance: { enabled: true, automerge: true },
+  packageRules: [
+    {
+      description: "Override security:minimumReleaseAgeNpm (3 days), which would shadow the top-level 7 days.",
+      matchDatasources: ["npm"],
+      minimumReleaseAge: "7 days",
+    },
+    {
+      description: "Pin prod dependencies too; this is an app, not a library.",
+      matchDatasources: ["npm"],
+      matchDepTypes: ["dependencies"],
+      rangeStrategy: "pin",
+    },
+    {
+      description: "These update types carry no release timestamp; pnpm's minimumReleaseAge enforces the gate.",
+      matchUpdateTypes: ["pin", "pinDigest", "lockFileMaintenance"],
+      minimumReleaseAge: null,
+    },
+    {
+      description: "Auto-merge minor and patch updates",
+      matchUpdateTypes: ["minor", "patch", "pin", "digest", "pinDigest"],
+      automerge: true,
+    },
+    {
+      description: "@types/node majors must match nodejs_* in flake.nix; bump manually.",
+      matchPackageNames: ["@types/node"],
+      matchUpdateTypes: ["major"],
+      enabled: false,
+    },
+    {
+      description: "No auto-merge for pre-1.0.0 versions. Must come after the automerge rules.",
+      matchUpdateTypes: ["minor", "patch"],
+      matchCurrentVersion: "/^0\\./",
+      automerge: false,
+    },
+    {
+      description: "A formatting change fails the treefmt check, so oxfmt 0.x bumps can't merge silently.",
+      matchPackageNames: ["oxfmt"],
+      matchUpdateTypes: ["minor", "patch"],
+      automerge: true,
+    },
+    {
+      description: "One lock file maintenance branch per manager.",
+      matchUpdateTypes: ["lockFileMaintenance"],
+      additionalBranchPrefix: "{{manager}}-",
+    },
+    {
+      description: "Follow nixpkgs-unstable promptly for security fixes.",
+      matchManagers: ["nix"],
+      matchUpdateTypes: ["lockFileMaintenance"],
+      schedule: ["at any time"],
+    },
+    {
+      description: "flake.nix pins pnpmDeps/vendorHash, which Renovate can't update; a human must fix them, so no auto-merge. Must come last.",
+      matchManagers: ["npm", "gomod"],
+      automerge: false,
+    },
+  ],
+}

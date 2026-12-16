@@ -1,0 +1,149 @@
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+
+	"github.com/pelletier/go-toml/v2"
+)
+
+// Fact names (COND table).
+const (
+	Author              = "author"
+	Reviewer            = "reviewer"
+	ApprovedBy          = "approved_by"
+	ApprovalsAtLeast    = "approvals_at_least"
+	HasUnresolvedThread = "has_unresolved_thread"
+	AwaitingReplyFrom   = "awaiting_reply_from"
+	Draft               = "draft"
+)
+
+var (
+	repoRe = regexp.MustCompile(`^[^/\s]+(/[^/\s]+)+$`)
+)
+
+// Default returns the configuration used when config.toml is missing (CFG-3, MR-12).
+func Default() Config {
+	return Config{
+		PollingIntervalSeconds: 60,
+		Port:                   8484,
+		Repos:                  []string{},
+		Lists: []List{
+			{Name: "To review", Conditions: []Condition{
+				{Fact: Reviewer, User: "me"},
+				{Fact: ApprovedBy, User: "me", Negated: true},
+			}},
+			{Name: "Awaiting my reply", Conditions: []Condition{
+				{Fact: AwaitingReplyFrom, User: "me"},
+			}},
+			{Name: "My MRs with open threads", Conditions: []Condition{
+				{Fact: Author, User: "me"},
+				{Fact: HasUnresolvedThread},
+			}},
+		},
+	}
+}
+
+// Load reads path, creating it with defaults if missing (CFG-3).
+// A parse or validation error leaves the file untouched (CFG-7).
+func Load(path string) (Config, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		c := Default()
+		return c, Save(path, c)
+	}
+	if err != nil {
+		return Config{}, err
+	}
+	c := Default() // keys absent from the file keep their defaults
+	if err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&c); err != nil {
+		var de *toml.DecodeError
+		if errors.As(err, &de) {
+			err = errors.New(de.String())
+		}
+		return Config{}, fmt.Errorf("%s: %w", path, err)
+	}
+	if err := c.Validate(); err != nil {
+		return Config{}, fmt.Errorf("%s: %w", path, err)
+	}
+	return c, nil
+}
+
+// Validate returns all problems found, joined.
+func (c Config) Validate() error {
+	var errs []error
+	add := func(format string, a ...any) { errs = append(errs, fmt.Errorf(format, a...)) }
+
+	if c.PollingIntervalSeconds < 1 {
+		add("polling_interval_seconds must be at least 1, got %d", c.PollingIntervalSeconds)
+	}
+	if c.Port < 1 || c.Port > 65535 {
+		add("port must be 1..65535, got %d", c.Port)
+	}
+	seen := map[string]bool{}
+	for _, r := range c.Repos {
+		if !repoRe.MatchString(r) {
+			add("repo %q must look like group/project", r)
+		}
+		if seen[r] {
+			add("repo %q is listed twice", r)
+		}
+		seen[r] = true
+	}
+	for _, l := range c.Lists {
+		if l.Name == "" {
+			add("a list has an empty name")
+		}
+		for _, cond := range l.Conditions {
+			if err := cond.validate(); err != nil {
+				add("list %q: %w", l.Name, err)
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (c Condition) validate() error {
+	switch c.Fact {
+	case Author, Reviewer, ApprovedBy, AwaitingReplyFrom:
+		if c.User == "" || c.Count != 0 {
+			return fmt.Errorf("%s needs a user and no count", c.Fact)
+		}
+	case ApprovalsAtLeast:
+		if c.User != "" || c.Count < 0 {
+			return fmt.Errorf("%s needs a count >= 0 and no user", c.Fact)
+		}
+	case HasUnresolvedThread, Draft:
+		if c.User != "" || c.Count != 0 {
+			return fmt.Errorf("%s takes no parameter", c.Fact)
+		}
+	default:
+		return fmt.Errorf("unknown fact %q", c.Fact)
+	}
+	return nil
+}
+
+// Save rewrites the whole file atomically (CFG-4).
+func Save(path string, c Config) error {
+	data, err := toml.Marshal(c)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".config-*.toml")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}

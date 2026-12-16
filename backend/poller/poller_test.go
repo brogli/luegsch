@@ -1,0 +1,183 @@
+package poller
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"luegsch/gitlab"
+)
+
+// fakeGlab records each poll as "repo@seconds" since the test start.
+type fakeGlab struct {
+	start    time.Time
+	duration map[string]time.Duration
+	fail     func(repo string, n int) error // n: 1-based poll count of repo
+
+	mu       sync.Mutex
+	calls    []string
+	count    map[string]int
+	inFlight int
+}
+
+func newFake() *fakeGlab {
+	return &fakeGlab{start: time.Now(), count: map[string]int{}}
+}
+
+func (f *fakeGlab) fetch(ctx context.Context, repo string) ([]gitlab.MergeRequest, error) {
+	f.mu.Lock()
+	f.inFlight++
+	if f.inFlight > 1 {
+		panic("POLL-6: polls overlap")
+	}
+	f.count[repo]++
+	n := f.count[repo]
+	f.calls = append(f.calls, fmt.Sprintf("%s@%d", repo, int(time.Since(f.start).Seconds())))
+	f.mu.Unlock()
+
+	time.Sleep(f.duration[repo])
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.inFlight--
+	if f.fail != nil {
+		if err := f.fail(repo, n); err != nil {
+			return nil, err
+		}
+	}
+	return []gitlab.MergeRequest{{Repo: repo, IID: n}}, nil
+}
+
+func (f *fakeGlab) got() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.calls)
+}
+
+// run starts p and returns a stop func that cancels it and waits for Run to return.
+func run(p *Poller) (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { p.Run(ctx); close(done) }()
+	return func() { cancel(); <-done }
+}
+
+func assertCalls(t *testing.T, f *fakeGlab, want ...string) {
+	t.Helper()
+	if got := f.got(); !slices.Equal(got, want) {
+		t.Errorf("polls = %v, want %v", got, want)
+	}
+}
+
+func TestPOLL1_POLL2_POLL5_StartupThenEvenSpacing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFake()
+		stop := run(New(f.fetch, []string{"a", "b", "c"}, 30*time.Second))
+		time.Sleep(65 * time.Second)
+		stop()
+		assertCalls(t, f, "a@0", "b@0", "c@0", "a@10", "b@20", "c@30", "a@40", "b@50", "c@60")
+	})
+}
+
+func TestPOLL6_POLL4_OverrunDelaysNextPoll(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFake()
+		f.duration = map[string]time.Duration{"a": 15 * time.Second}
+		p := New(f.fetch, []string{"a", "b"}, 20*time.Second)
+		stop := run(p)
+
+		time.Sleep(5 * time.Second)
+		synctest.Wait()
+		if _, st := p.Snapshot(); st[0].Polled() { // POLL-4: returns while a's poll runs
+			t.Errorf("a polled before its fetch finished: %+v", st[0])
+		}
+
+		time.Sleep(55 * time.Second)
+		stop()
+		// slot is 10 s; a's 15 s polls push b past its slot.
+		assertCalls(t, f, "a@0", "b@15", "a@25", "b@40", "a@50")
+	})
+}
+
+func TestERR2_FailureKeepsLastGoodSnapshot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFake()
+		boom := errors.New("boom")
+		f.fail = func(_ string, n int) error {
+			if n == 2 {
+				return boom
+			}
+			return nil
+		}
+		p := New(f.fetch, []string{"a"}, 10*time.Second)
+		stop := run(p)
+		defer stop()
+
+		synctest.Wait()
+		mrs, st := p.Snapshot()
+		firstUpdate := st[0].LastUpdated
+		if len(mrs) != 1 || mrs[0].IID != 1 || st[0].Err != nil || firstUpdate.IsZero() {
+			t.Fatalf("after success: %v %+v", mrs, st)
+		}
+
+		time.Sleep(10 * time.Second)
+		synctest.Wait()
+		mrs, st = p.Snapshot()
+		if len(mrs) != 1 || mrs[0].IID != 1 || st[0].Err != boom || !st[0].LastUpdated.Equal(firstUpdate) {
+			t.Fatalf("after failure: %v %+v", mrs, st)
+		}
+
+		time.Sleep(10 * time.Second)
+		synctest.Wait()
+		mrs, st = p.Snapshot()
+		if len(mrs) != 1 || mrs[0].IID != 3 || st[0].Err != nil {
+			t.Fatalf("after recovery: %v %+v", mrs, st)
+		}
+	})
+}
+
+func TestCFG4_MR7_ReconfigurePollsNewReposFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFake()
+		p := New(f.fetch, []string{"a", "b"}, 20*time.Second)
+		stop := run(p)
+
+		time.Sleep(5 * time.Second)
+		p.Reconfigure([]string{"b", "c"}, 40*time.Second)
+		synctest.Wait()
+
+		mrs, st := p.Snapshot()
+		if len(st) != 2 || st[0].Name != "b" || st[1].Name != "c" || !st[1].Polled() {
+			t.Errorf("statuses = %+v", st)
+		}
+		for _, mr := range mrs {
+			if mr.Repo == "a" {
+				t.Errorf("removed repo a still in snapshot")
+			}
+		}
+
+		time.Sleep(45 * time.Second)
+		stop()
+		// c right away; then the new 20 s slot from c's start.
+		assertCalls(t, f, "a@0", "b@0", "c@5", "b@25", "c@45")
+	})
+}
+
+func TestCFG4_NoReposIdlesUntilReconfigured(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFake()
+		p := New(f.fetch, nil, 10*time.Second)
+		stop := run(p)
+		defer stop()
+
+		time.Sleep(time.Minute)
+		p.Reconfigure([]string{"a"}, 10*time.Second)
+		synctest.Wait()
+		assertCalls(t, f, "a@60")
+	})
+}

@@ -14,13 +14,16 @@
 
 ## Managing lists
 
-- MR-10: Lists can be added, edited (name and conditions) and removed in the GUI. Their order cannot be changed in the GUI.
+- MR-10: Lists can be added, edited (name and conditions) and removed on the page. Their order cannot be changed in the GUI.
 - MR-11: Conditions are built by clicking, not by typing a query.
 - MR-12: The app comes with the default lists below.
+- MR-14: Under each list's name, its conditions are written out in words, e.g. "Reviewer is me AND approved by not me".
+- MR-15: An edit button next to a list's name and conditions switches them into edit mode. There the button becomes a save and a cancel button. Save applies the change; cancel discards it.
+- MR-16: In edit mode a list can be removed. An add button below the lists adds a new list and opens it in edit mode.
 
 ## Settings
 
-- MR-13: A settings dialog edits the repos, the polling interval and the username.
+- MR-13: A settings dialog edits the repos, the polling interval and the username. It does not edit lists.
 
 ## Conditions
 
@@ -36,19 +39,19 @@
 | `approved_by`         | U         | U has approved the MR.                                                                    |
 | `approvals_at_least`  | N         | The MR has at least N approvals.                                                          |
 | `has_unresolved_thread` | none    | At least one thread is unresolved.                                                        |
-| `awaiting_reply`      | U         | An unresolved thread exists in which U has commented and whose last comment is not by U.  |
+| `awaiting_reply_from` | U         | An unresolved thread exists in which U has commented and whose last comment is not by U.  |
 | `draft`               | none      | The MR is a draft.                                                                        |
 
 Examples:
 
 - MRs where alice is reviewer and that have 2 approvals: `reviewer alice` AND `approvals_at_least 2`
 - MRs opened by alice where nobody is reviewer: `author alice` AND NOT `reviewer anybody`
-- MRs where alice commented and got a reply: `awaiting_reply alice`
+- MRs where alice commented and got a reply: `awaiting_reply_from alice`
 
 ## Default lists
 
 | Name                     | Conditions                                     |
 | ------------------------ | ---------------------------------------------- |
 | To review                | `reviewer me` AND NOT `approved_by me`         |
-| Awaiting my reply        | `awaiting_reply me`                            |
+| Awaiting my reply        | `awaiting_reply_from me`                       |
 | My MRs with open threads | `author me` AND `has_unresolved_thread`        |

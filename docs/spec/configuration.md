@@ -1,6 +1,6 @@
 # Configuration
 
-- CFG-1: Configuration is a single TOML file, `config.toml`, in the working directory. With `nix run .` that is the repo root.
+- CFG-1: Configuration is a single TOML file, `config.toml`, in the working directory. With `nix run .` that is the repo root. The dev setup (RUN-3) uses the same file.
 - CFG-2: `config.toml` is gitignored.
 - CFG-3: If `config.toml` is missing on start, the app creates it with the defaults below.
 - CFG-4: Changes made in the app are saved to the file and apply immediately, without a restart. Saving rewrites the whole file; hand-written comments are lost.

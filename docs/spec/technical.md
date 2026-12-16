@@ -8,6 +8,7 @@ For frontend and project-wide scaffolding, take inspiration from https://github.
 - TECH-2: `renovate.json5` configures Renovate.
 - TECH-3: treefmt does repo-wide linting and formatting.
 - TECH-4: The frontend lives in `frontend/`, the backend in `backend/`.
+- TECH-6: A direnv `.envrc` in the repo root loads the dev shell.
 
 ## Frontend
 
@@ -23,8 +24,11 @@ For frontend and project-wide scaffolding, take inspiration from https://github.
 - VueUse
 - Orval
 - Vue Query (TanStack Query)
+- vue-i18n
 
 Not used: Vue Router, Pinia, Playwright, Stylelint.
+
+- TECH-7: All UI text comes from vue-i18n messages, including the names of facts and other enum values. Raw identifiers are never shown. English is the only language for now.
 
 ## Backend
 
@@ -46,6 +50,13 @@ Not used: Vue Router, Pinia, Playwright, Stylelint.
 - RUN-1: `nix run .` in the repo root builds the frontend into the Go binary and starts the app. Nothing else is needed.
 - RUN-2: The only outside dependencies are the nix package manager and the host's authenticated `glab` CLI.
 - RUN-3: `nix develop` gives a shell in which the Vite dev server proxies API calls to the Go backend.
+
+## CI
+
+- CI-1: A GitHub Actions workflow runs on every pull request and every push to `main`.
+- CI-2: It fails if linting, formatting or any test fails, or if the package does not build.
+- CI-3: It uses the same nix flake as local development, so CI and local results match.
+- CI-4: Runs cache build results, so parts that did not change are not downloaded or rebuilt.
 
 ## Tests
 
