@@ -62,6 +62,16 @@
               pnpm --dir frontend build
               runHook postBuild
             '';
+            doCheck = true;
+            # no --fix, unlike the lint scripts; the generated API client must exist first
+            checkPhase = ''
+              runHook preCheck
+              pnpm --dir frontend generate
+              pnpm --dir frontend exec oxlint --ignore-pattern node_modules .
+              pnpm --dir frontend exec eslint .
+              pnpm --dir frontend exec vitest --run
+              runHook postCheck
+            '';
             installPhase = "cp -r backend/web/dist $out";
           });
         in
