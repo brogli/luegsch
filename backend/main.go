@@ -22,7 +22,10 @@ import (
 	"luegsch/web"
 )
 
-const fetchTimeout = 5 * time.Minute
+const (
+	fetchTimeout = 5 * time.Minute
+	callGap      = 2 * time.Second // POLL-7
+)
 
 func main() {
 	if err := run(); err != nil {
@@ -38,7 +41,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	glab := gitlab.Client{}
+	glab := gitlab.Client{Gate: &gitlab.Gate{Gap: callGap}}
 	var s *server.Server
 	fetch := func(ctx context.Context, repo string) ([]gitlab.MergeRequest, error) {
 		if err := s.CheckRepoHost(repo); err != nil {

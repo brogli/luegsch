@@ -60,7 +60,7 @@ type todoPage struct {
 
 // todoRepos returns the repos of username's pending to-dos on open MRs; none if username is not glab's user.
 func (c Client) todoRepos(ctx context.Context, username string) ([]string, error) {
-	out, err := c.glab(ctx, "api", "graphql", "--paginate", "--output", "ndjson", "-f", "query="+todoQuery)
+	out, err := c.api(ctx, "graphql", "--paginate", "--output", "ndjson", "-f", "query="+todoQuery)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +89,7 @@ func (c Client) todoRepos(ctx context.Context, username string) ([]string, error
 func (c Client) Discover(ctx context.Context, username string) ([]string, error) {
 	var repos []string
 	for _, conn := range discoveryConnections {
-		out, err := c.glab(ctx, "api", "graphql", "--paginate", "--output", "ndjson",
+		out, err := c.api(ctx, "graphql", "--paginate", "--output", "ndjson",
 			"-f", "query="+fmt.Sprintf(discoveryQuery, conn), "-f", "username="+username)
 		if err != nil {
 			return nil, err

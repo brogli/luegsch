@@ -22,12 +22,13 @@ var (
 
 // Client reads GitLab through the glab CLI. It only reads (ARCH-3).
 type Client struct {
-	Bin string // glab binary, "glab" if empty
+	Bin  string // glab binary, "glab" if empty
+	Gate *Gate  // spaces the GitLab calls (POLL-7); nil: no spacing
 }
 
 // User returns glab's authenticated username (ARCH-6).
 func (c Client) User(ctx context.Context) (string, error) {
-	out, err := c.glab(ctx, "api", "user")
+	out, err := c.api(ctx, "user")
 	if err != nil {
 		return "", err
 	}
@@ -40,7 +41,7 @@ func (c Client) User(ctx context.Context) (string, error) {
 
 // Fetch returns all open MRs of repo ("group/project") with all their threads (ARCH-8).
 func (c Client) Fetch(ctx context.Context, repo string) ([]MergeRequest, error) {
-	out, err := c.glab(ctx, "api", "graphql", "--paginate", "--output", "ndjson",
+	out, err := c.api(ctx, "graphql", "--paginate", "--output", "ndjson",
 		"-f", "query="+mrQuery, "-f", "path="+repo)
 	if err != nil {
 		return nil, err
@@ -99,7 +100,7 @@ func (c Client) mergeRequest(ctx context.Context, repo string, n mrNode) (MergeR
 // allDiscussions uses REST because it returns every note of a discussion; GraphQL cannot page nested notes.
 func (c Client) allDiscussions(ctx context.Context, repo string, iid int) ([]discussion, error) {
 	path := fmt.Sprintf("projects/%s/merge_requests/%d/discussions", url.PathEscape(repo), iid)
-	out, err := c.glab(ctx, "api", "--paginate", "--output", "ndjson", path)
+	out, err := c.api(ctx, "--paginate", "--output", "ndjson", path)
 	if err != nil {
 		return nil, err
 	}
@@ -125,6 +126,14 @@ func threads(ds []discussion) []Thread {
 		}
 	}
 	return ts
+}
+
+// api runs "glab api", the only glab command that calls GitLab.
+func (c Client) api(ctx context.Context, args ...string) ([]byte, error) {
+	if err := c.Gate.wait(ctx); err != nil {
+		return nil, err
+	}
+	return c.glab(ctx, append([]string{"api"}, args...)...)
 }
 
 func (c Client) glab(ctx context.Context, args ...string) ([]byte, error) {
