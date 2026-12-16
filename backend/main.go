@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"net"
 	"net/http"
@@ -21,10 +22,7 @@ import (
 	"luegsch/web"
 )
 
-const (
-	configPath   = "config.toml" // in the working directory (CFG-1)
-	fetchTimeout = 5 * time.Minute
-)
+const fetchTimeout = 5 * time.Minute
 
 func main() {
 	if err := run(); err != nil {
@@ -34,7 +32,9 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.Load(configPath)
+	configPath := flag.String("config", "config.toml", "path to config.toml (CFG-1)")
+	flag.Parse()
+	cfg, err := config.Load(*configPath)
 	if err != nil {
 		return err
 	}
@@ -45,7 +45,7 @@ func run() error {
 		return glab.Fetch(ctx, repo)
 	}
 	p := poller.New(fetch, cfg.Repos, cfg.PollingInterval())
-	s := server.New(configPath, cfg, p, glab.User)
+	s := server.New(*configPath, cfg, p, glab.User)
 	s.CheckGlab(context.Background()) // know "me" before the first request (ARCH-6)
 	handler, err := server.Handler(s, cfg.Port, web.Handler())
 	if err != nil {

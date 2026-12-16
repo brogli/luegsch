@@ -51,6 +51,6 @@ Everything but `port` can be edited in the app. Saving in the app rewrites the f
 `nix develop` gives a shell with all tools. In it:
 
 ```sh
-cd backend && go generate ./... && go run .   # backend
+cd backend && go generate ./... && go run . -config ../config.toml   # backend, shares the root config (CFG-1)
 pnpm --dir frontend dev                       # Vite dev server, proxies API calls to the backend
 ```
