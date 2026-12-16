@@ -29,13 +29,13 @@ It prints its URL, by default <http://127.0.0.1:8484>. It does not open a browse
 
 Configuration lives in `config.toml` in the working directory. With `nix run .` that is the repo root. The file is created with defaults on first start and is gitignored.
 
-| Key                        | Meaning                                                    | Default       |
-| -------------------------- | ---------------------------------------------------------- | ------------- |
-| `username`                 | Your GitLab username. Empty: the user `glab` is logged in as. | `""`       |
-| `polling_interval_seconds` | How often each repo is polled.                             | `60`          |
-| `port`                     | Port the server listens on.                                | `8484`        |
-| `repos`                    | Repos to poll, as `group/project`.                         | `[]`          |
-| `lists`                    | The merge request lists, in display order.                 | the three above |
+| Key                        | Meaning                                                       | Default         |
+| -------------------------- | ------------------------------------------------------------- | --------------- |
+| `username`                 | Your GitLab username. Empty: the user `glab` is logged in as. | `""`            |
+| `polling_interval_seconds` | How often each repo is polled.                                | `60`            |
+| `port`                     | Port the server listens on.                                   | `8484`          |
+| `repos`                    | Repos to poll, as `group/project`.                            | `[]`            |
+| `lists`                    | The merge request lists, in display order.                    | the three above |
 
 Everything but `port` can be edited in the app. Saving in the app rewrites the file, so comments in it are lost. Edits to the file apply on the next start.
 
