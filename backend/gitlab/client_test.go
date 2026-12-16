@@ -140,6 +140,31 @@ esac`)
 	}
 }
 
+// DISC-1: to-dos count for glab's user whatever the case of the configured username.
+func TestDiscoverTodosCaseInsensitive(t *testing.T) {
+	c := fakeGlab(t, `case "$*" in
+*currentUser*) echo '{"data":{"currentUser":{"username":"alice","todos":{"nodes":[{"targetEntity":{"state":"opened","project":{"fullPath":"g/todo"}}}]}}}}' ;;
+*) echo '{"data":{"user":{}}}' ;;
+esac`)
+	got, err := c.Discover(t.Context(), "Alice")
+	if want := []string{"g/todo"}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Discover() = %v, %v; want %v", got, err, want)
+	}
+}
+
+// DISC-1: a failing to-do query keeps the other discovered repos.
+func TestDiscoverTodoFailureKeepsRest(t *testing.T) {
+	c := fakeGlab(t, `case "$*" in
+*currentUser*) echo "field targetEntity does not exist" >&2; exit 1 ;;
+*authoredMergeRequests*) echo '{"data":{"user":{"authoredMergeRequests":{"nodes":[{"project":{"fullPath":"g/a"}}]}}}}' ;;
+*) echo '{"data":{"user":{}}}' ;;
+esac`)
+	got, err := c.Discover(t.Context(), "alice")
+	if want := []string{"g/a"}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Discover() = %v, %v; want %v", got, err, want)
+	}
+}
+
 func TestHost(t *testing.T) {
 	c := fakeGlab(t, `[ "$*" = "config get host" ] && echo gitlab.example`)
 	got, err := c.Host(t.Context())

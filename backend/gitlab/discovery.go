@@ -3,6 +3,7 @@ package gitlab
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 )
@@ -72,7 +73,7 @@ func (c Client) todoRepos(ctx context.Context, username string) ([]string, error
 		if len(p.Errors) > 0 {
 			return nil, fmt.Errorf("discover to-dos: %s", p.Errors[0].Message)
 		}
-		if p.Data.CurrentUser.Username != username {
+		if !strings.EqualFold(p.Data.CurrentUser.Username, username) {
 			return nil, nil
 		}
 		for _, n := range p.Data.CurrentUser.Todos.Nodes {
@@ -106,9 +107,10 @@ func (c Client) Discover(ctx context.Context, username string) ([]string, error)
 			}
 		}
 	}
+	// To-dos only add repos; older GitLab schemas lack the query, so its failure must not lose the rest.
 	todo, err := c.todoRepos(ctx, username)
 	if err != nil {
-		return nil, err
+		slog.Warn("discover repos of to-dos", "err", err)
 	}
 	repos = append(repos, todo...)
 	slices.Sort(repos)
