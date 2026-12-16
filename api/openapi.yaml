@@ -83,7 +83,16 @@ components:
       properties:
         fact:
           type: string
-          enum: [author, reviewer, approved_by, approvals_at_least, has_unresolved_thread, awaiting_reply, draft]
+          enum:
+            [
+              author,
+              reviewer,
+              approved_by,
+              approvals_at_least,
+              has_unresolved_thread,
+              awaiting_reply,
+              draft,
+            ]
         negated: { type: boolean }
         user:
           type: string
@@ -129,7 +138,20 @@ components:
           items: { $ref: "#/components/schemas/MergeRequest" }
     MergeRequest:
       type: object
-      required: [repo, iid, title, webUrl, draft, author, reviewers, approvals, unresolvedThreads, pipelineStatus, updatedAt]
+      required:
+        [
+          repo,
+          iid,
+          title,
+          webUrl,
+          draft,
+          author,
+          reviewers,
+          approvals,
+          unresolvedThreads,
+          pipelineStatus,
+          updatedAt,
+        ]
       properties:
         repo: { type: string }
         iid: { type: integer }
