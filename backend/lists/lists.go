@@ -4,6 +4,7 @@ package lists
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"luegsch/config"
 	"luegsch/gitlab"
@@ -39,7 +40,7 @@ func fact(c config.Condition, mr gitlab.MergeRequest, me string) bool {
 	case config.AwaitingReplyFrom:
 		return slices.ContainsFunc(mr.Threads, func(t gitlab.Thread) bool { return awaitingReply(t, u) })
 	case config.Mentioned:
-		return slices.ContainsFunc(mr.Threads, func(t gitlab.Thread) bool { return mentioned(t, u) })
+		return mentioned(mr, u)
 	case config.Draft:
 		return mr.Draft
 	}
@@ -66,20 +67,30 @@ func awaitingReply(t gitlab.Thread, u string) bool {
 	return last != u && slices.ContainsFunc(t.Comments, func(c gitlab.Comment) bool { return c.Author == u })
 }
 
-// mentioned: unresolved, a comment mentions u, and u has not commented in it.
-func mentioned(t gitlab.Thread, u string) bool {
-	if !t.Unresolved() {
-		return false
-	}
-	for _, c := range t.Comments {
-		for _, m := range c.Mentions {
-			// Mentions are typed by hand; GitLab usernames are case-insensitive.
-			if (u == anybody || strings.EqualFold(m, u)) && !slices.ContainsFunc(t.Comments, func(o gitlab.Comment) bool { return strings.EqualFold(o.Author, m) }) {
-				return true
+// mentioned: a comment outside resolved threads mentions u, and u has not commented on the MR since.
+func mentioned(mr gitlab.MergeRequest, u string) bool {
+	for _, t := range mr.Threads {
+		if t.Resolved {
+			continue
+		}
+		for _, c := range t.Comments {
+			for _, m := range c.Mentions {
+				// Mentions are typed by hand; GitLab usernames are case-insensitive.
+				if (u == anybody || strings.EqualFold(m, u)) && !strings.EqualFold(c.Author, m) && !commentedSince(mr, m, c.At) {
+					return true
+				}
 			}
 		}
 	}
 	return false
+}
+
+func commentedSince(mr gitlab.MergeRequest, user string, since time.Time) bool {
+	return slices.ContainsFunc(mr.Threads, func(t gitlab.Thread) bool {
+		return slices.ContainsFunc(t.Comments, func(c gitlab.Comment) bool {
+			return strings.EqualFold(c.Author, user) && c.At.After(since)
+		})
+	})
 }
 
 // Evaluate returns the MRs matching any condition group (COND-1), newest first (MR-5).

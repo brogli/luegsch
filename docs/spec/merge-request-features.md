@@ -43,7 +43,7 @@
 | `approvals_at_least`  | N         | The MR has at least N approvals.                                                          |
 | `has_unresolved_thread` | none    | At least one thread is unresolved.                                                        |
 | `awaiting_reply_from` | U         | An unresolved thread exists in which U has commented and whose last comment is not by U.  |
-| `mentioned`           | U         | An unresolved thread mentions U, and U has not commented in it.                           |
+| `mentioned`           | U         | A comment outside resolved threads mentions U, and U has not commented on the MR since.   |
 | `draft`               | none      | The MR is a draft.                                                                        |
 | `mergeable`           | none      | GitLab says the MR can be merged now.                                                     |
 

@@ -28,6 +28,7 @@ type Thread struct {
 
 type Comment struct {
 	Author   string
+	At       time.Time
 	Mentions []string // usernames @-mentioned in the body
 }
 

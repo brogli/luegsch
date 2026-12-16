@@ -22,7 +22,7 @@ const mrQuery = `query($path: ID!, $endCursor: String) {
             resolvable resolved
             notes(first: 100) {
               pageInfo { hasNextPage }
-              nodes { system body author { username } }
+              nodes { system body created_at: createdAt author { username } }
             }
           }
         }
@@ -137,7 +137,8 @@ type discussion struct {
 }
 
 type note struct {
-	System bool
-	Body   string
-	Author user
+	System    bool
+	Body      string
+	CreatedAt time.Time `json:"created_at"` // REST name; the GraphQL query aliases createdAt to it
+	Author    user
 }

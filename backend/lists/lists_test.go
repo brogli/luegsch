@@ -159,28 +159,33 @@ func TestCOND1_OrAcrossGroups(t *testing.T) {
 
 // COND-2, COND-3: mentioned.
 func TestCOND_Mentioned(t *testing.T) {
-	th := func(resolved bool, cs ...gitlab.Comment) gitlab.Thread {
-		return gitlab.Thread{Resolvable: true, Resolved: resolved, Comments: cs}
+	at := func(m int) time.Time { return time.Date(2026, 12, 16, 10, m, 0, 0, time.UTC) }
+	ping := gitlab.Comment{Author: "bob", At: at(1), Mentions: []string{"alice"}}
+	thread := func(resolvable, resolved bool, cs ...gitlab.Comment) gitlab.Thread {
+		return gitlab.Thread{Resolvable: resolvable, Resolved: resolved, Comments: cs}
 	}
-	ping := gitlab.Comment{Author: "bob", Mentions: []string{"alice"}}
+	reply := func(m int) gitlab.Thread { return thread(false, false, gitlab.Comment{Author: "alice", At: at(m)}) }
 	tests := []struct {
-		name string
-		t    gitlab.Thread
-		user string
-		want bool
+		name    string
+		threads []gitlab.Thread
+		user    string
+		want    bool
 	}{
-		{"mentioned", th(false, ping), "alice", true},
-		{"anybody", th(false, ping), "anybody", true},
-		{"other user", th(false, ping), "carol", false},
-		{"resolved", th(true, ping), "alice", false},
-		{"already commented", th(false, ping, gitlab.Comment{Author: "alice"}), "alice", false},
-		{"anybody, mentioned user commented", th(false, ping, gitlab.Comment{Author: "alice"}), "anybody", false},
-		{"case-insensitive", th(false, gitlab.Comment{Author: "bob", Mentions: []string{"Alice"}}), "alice", true},
-		{"no mention", th(false, gitlab.Comment{Author: "bob"}), "anybody", false},
+		{"unresolved thread", []gitlab.Thread{thread(true, false, ping)}, "alice", true},
+		{"plain comment", []gitlab.Thread{thread(false, false, ping)}, "alice", true},
+		{"anybody", []gitlab.Thread{thread(false, false, ping)}, "anybody", true},
+		{"other user", []gitlab.Thread{thread(false, false, ping)}, "carol", false},
+		{"resolved thread", []gitlab.Thread{thread(true, true, ping)}, "alice", false},
+		{"commented on the MR since", []gitlab.Thread{thread(false, false, ping), reply(2)}, "alice", false},
+		{"commented only before", []gitlab.Thread{reply(0), thread(false, false, ping)}, "alice", true},
+		{"anybody, mentioned user commented since", []gitlab.Thread{thread(false, false, ping), reply(2)}, "anybody", false},
+		{"case-insensitive", []gitlab.Thread{thread(false, false, gitlab.Comment{Author: "bob", At: at(1), Mentions: []string{"Alice"}})}, "alice", true},
+		{"self-mention", []gitlab.Thread{thread(false, false, gitlab.Comment{Author: "alice", At: at(1), Mentions: []string{"alice"}})}, "alice", false},
+		{"no mention", []gitlab.Thread{thread(false, false, gitlab.Comment{Author: "bob", At: at(1)})}, "anybody", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			mr := gitlab.MergeRequest{Threads: []gitlab.Thread{tc.t}}
+			mr := gitlab.MergeRequest{Threads: tc.threads}
 			if got := Matches(config.Condition{Fact: config.Mentioned, User: tc.user}, mr, "x"); got != tc.want {
 				t.Errorf("got %v", got)
 			}
