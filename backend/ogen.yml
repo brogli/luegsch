@@ -1,0 +1,13 @@
+generator:
+  convenient_errors: true
+  features:
+    disable:
+      - paths/client
+      - webhooks/client
+      - webhooks/server
+      - client/request/options
+      - client/request/validation
+      - client/editors
+      - client/security/reentrant
+      - ogen/otel
+      - ogen/unimplemented

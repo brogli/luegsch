@@ -1,5 +1,7 @@
 package config
 
+import "time"
+
 // Config mirrors config.toml.
 type Config struct {
 	Username               string   `toml:"username"`
@@ -21,4 +23,8 @@ type Condition struct {
 	Negated bool   `toml:"negated,omitempty"`
 	User    string `toml:"user,omitempty"`
 	Count   int    `toml:"count,omitempty"`
+}
+
+func (c Config) PollingInterval() time.Duration {
+	return time.Duration(c.PollingIntervalSeconds) * time.Second
 }
