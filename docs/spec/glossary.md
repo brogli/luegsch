@@ -63,6 +63,14 @@ A user's approval of an MR.
 A discussion on an MR, resolved or unresolved.
 _Avoid_: discussion, note
 
+**Mention**:
+An `@username` in a comment.
+_Avoid_: tag, ping
+
+**To-do**:
+An entry in a user's GitLab to-do list, e.g. from a mention or a review request.
+_Avoid_: todo, task, notification
+
 **Comment**:
 A user's entry in a thread. System notes are not comments.
 _Avoid_: note, reply
@@ -70,12 +78,16 @@ _Avoid_: note, reply
 ## Lists
 
 **List**:
-A named, ordered set of conditions, and the MRs that match all of them.
+A named set of condition groups, and the MRs that match at least one of them.
 _Avoid_: filter, view, query
 
 **Condition**:
 A fact with its parameter, optionally negated.
 _Avoid_: rule, filter
+
+**Condition group**:
+Conditions joined by AND. A list's condition groups are joined by OR.
+_Avoid_: group (a GitLab group), clause
 
 **Fact**:
 A true-or-false property of an MR, such as `reviewer` or `draft`.

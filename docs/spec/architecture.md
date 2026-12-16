@@ -24,7 +24,7 @@
 
 ## Discovery
 
-- DISC-1: Discovery finds the repos holding an open MR that "me" authored, is assigned to or reviews.
+- DISC-1: Discovery finds the repos holding an open MR that "me" authored, is assigned to or reviews, or that has a pending to-do of "me".
 - DISC-2: Discovery only decides which repos are polled; it fetches no MR data. It runs on start, before the first polls, and then every 10 minutes.
 - DISC-3: The polled repos are the manually added repos plus the discovered ones. A repo in neither stops being polled and leaves the snapshot.
 - DISC-4: If discovery fails, the UI shows a banner naming the error. The last discovered repos are kept.

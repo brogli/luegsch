@@ -15,9 +15,9 @@
 ## Managing lists
 
 - MR-10: Lists can be added, edited (name and conditions) and removed on the dashboard. Their order cannot be changed in the GUI.
-- MR-11: Conditions are built by clicking, not by typing a query.
+- MR-11: Conditions and condition groups are built by clicking, not by typing a query.
 - MR-12: The app comes with the default lists below.
-- MR-14: Under each list's name, its conditions are written out in words, e.g. "Reviewer is me AND approved by not me".
+- MR-14: Under each list's name, its conditions are written out in words, e.g. "Reviewer is me AND approved by not me". With several condition groups, each group of more than one condition is wrapped in brackets, e.g. "(Author is me AND draft) OR mentioned me".
 - MR-15: An edit button next to a list's name and conditions switches them into edit mode. There the button becomes a save and a cancel button. Save applies the change; cancel discards it.
 - MR-16: In edit mode a list can be removed. An add button below the lists adds a new list and opens it in edit mode.
 - MR-18: Each list can be folded. A folded list still shows its header: name, MR count and loading state. Lists start unfolded; folding is not remembered.
@@ -29,7 +29,7 @@
 
 ## Conditions
 
-- COND-1: A list is a flat sequence of conditions joined by AND. There is no OR and no nesting.
+- COND-1: A list's conditions are in disjunctive normal form: one or more condition groups joined by OR, each a sequence of conditions joined by AND. There is no deeper nesting.
 - COND-2: A condition is one fact from the table below, with its parameter, optionally negated.
 - COND-3: A user parameter (U) is "me", a GitLab username, or "anybody". With "anybody" the fact is true if it is true for at least one user.
 - COND-4: System notes (e.g. "added 1 commit") are not comments.
@@ -43,6 +43,7 @@
 | `approvals_at_least`  | N         | The MR has at least N approvals.                                                          |
 | `has_unresolved_thread` | none    | At least one thread is unresolved.                                                        |
 | `awaiting_reply_from` | U         | An unresolved thread exists in which U has commented and whose last comment is not by U.  |
+| `mentioned`           | U         | An unresolved thread mentions U, and U has not commented in it.                           |
 | `draft`               | none      | The MR is a draft.                                                                        |
 | `mergeable`           | none      | GitLab says the MR can be merged now.                                                     |
 
@@ -51,13 +52,14 @@ Examples:
 - MRs where alice is reviewer and that have 2 approvals: `reviewer alice` AND `approvals_at_least 2`
 - MRs opened by alice where nobody is reviewer: `author alice` AND NOT `reviewer anybody`
 - MRs where alice commented and got a reply: `awaiting_reply_from alice`
+- MRs waiting for alice, or opened by alice and drafts: `awaiting_reply_from alice` OR (`author alice` AND `draft`)
 
 ## Default lists
 
 | Name                     | Conditions                                     |
 | ------------------------ | ---------------------------------------------- |
 | To review                | `reviewer me` AND NOT `approved_by me` AND NOT `requested_changes_by me` AND NOT `draft` |
-| Awaiting my reply        | `awaiting_reply_from me`                       |
+| Awaiting my reply        | `awaiting_reply_from me` OR `mentioned me`     |
 | My MRs with open threads | `author me` AND `has_unresolved_thread` AND NOT `draft` |
 | Ready to merge           | `author me` AND `mergeable` AND NOT `has_unresolved_thread` |
 | My drafts                | `author me` AND `draft`                        |
