@@ -80,17 +80,19 @@ func (c Client) mergeRequest(ctx context.Context, repo string, n mrNode) (MergeR
 		}
 	}
 	return MergeRequest{
-		Repo:           repo,
-		IID:            iid,
-		Title:          n.Title,
-		WebURL:         n.WebURL,
-		Draft:          n.Draft,
-		Author:         n.Author.Username,
-		Reviewers:      n.Reviewers.usernames(),
-		ApprovedBy:     n.ApprovedBy.usernames(),
-		PipelineStatus: strings.ToLower(n.HeadPipeline.Status), // GraphQL enum is uppercase
-		UpdatedAt:      n.UpdatedAt,
-		Threads:        threads(discussions),
+		Repo:               repo,
+		IID:                iid,
+		Title:              n.Title,
+		WebURL:             n.WebURL,
+		Draft:              n.Draft,
+		Author:             n.Author.Username,
+		Reviewers:          n.Reviewers.usernames(),
+		ApprovedBy:         n.ApprovedBy.usernames(),
+		RequestedChangesBy: n.Reviewers.requestedChanges(),
+		Mergeable:          n.DetailedMergeStatus == "MERGEABLE",
+		PipelineStatus:     strings.ToLower(n.HeadPipeline.Status), // GraphQL enum is uppercase
+		UpdatedAt:          n.UpdatedAt,
+		Threads:            threads(discussions),
 	}, nil
 }
 

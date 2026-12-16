@@ -80,7 +80,9 @@
           default = luegsch;
           luegsch = pkgs.buildGoModule {
             pname = "luegsch";
-            version = "0";
+            version = pkgs.lib.trim (builtins.readFile ./backend/VERSION);
+            # The source copy has no .git for Go to read the commit from (VER-3).
+            ldflags = [ "-X main.commit=${self.shortRev or self.dirtyShortRev or "unknown"}" ];
             src = fs.toSource {
               root = ./.;
               fileset = fs.unions [

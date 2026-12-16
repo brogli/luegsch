@@ -5,6 +5,7 @@ import Message from 'openvue/message'
 import ProgressSpinner from 'openvue/progressspinner'
 import { useGetConfig, useGetDashboard } from '@/api/generated/api'
 import Button from 'openvue/button'
+import Panel from 'openvue/panel'
 import MergeRequestList from './MergeRequestList.vue'
 import TimeAgo from './TimeAgo.vue'
 
@@ -30,6 +31,9 @@ const allReposPolled = computed(() => repos.value.every((r) => r.lastUpdated || 
     <Message v-if="data?.glabError" severity="error">{{
       t('dashboard.glabError', { error: data.glabError })
     }}</Message>
+    <Message v-if="data?.discoveryError" severity="error">{{
+      t('dashboard.discoveryError', { error: data.discoveryError })
+    }}</Message>
     <Message v-for="repo in repos.filter((r) => r.error)" :key="repo.name" severity="error">
       {{ t('dashboard.pollFailed', { repo: repo.name, error: repo.error }) }}
     </Message>
@@ -44,13 +48,26 @@ const allReposPolled = computed(() => repos.value.every((r) => r.lastUpdated || 
           @click="$emit('openSettings')"
         />
       </Message>
-      <ul v-else class="flex flex-wrap gap-x-6 gap-y-1 text-sm text-surface-500">
-        <li v-for="repo in repos" :key="repo.name">
-          {{ repo.name }}:
-          <TimeAgo v-if="repo.lastUpdated" :time="repo.lastUpdated" />
-          <template v-else>{{ t('dashboard.notPolled') }}</template>
-        </li>
-      </ul>
+      <Panel v-else toggleable collapsed class="text-sm">
+        <template #header>
+          <span v-if="data.status?.kind === 'discovering'">{{ t('dashboard.discovering') }}</span>
+          <span v-else-if="data.status?.kind === 'polling'">
+            {{ t('dashboard.polling', { repo: data.status.repo }) }}
+          </span>
+          <span v-else-if="data.status">
+            {{ t('dashboard.polled', { repo: data.status.repo }) }}
+            <TimeAgo :time="data.status.at" />
+          </span>
+          <span v-else>{{ t('dashboard.idle') }}</span>
+        </template>
+        <ul class="flex flex-col gap-1">
+          <li v-for="repo in repos" :key="repo.name">
+            {{ repo.name }} ({{ t(`dashboard.${repo.source}`) }}):
+            <TimeAgo v-if="repo.lastUpdated" :time="repo.lastUpdated" />
+            <template v-else>{{ t('dashboard.notPolled') }}</template>
+          </li>
+        </ul>
+      </Panel>
 
       <MergeRequestList
         v-for="(list, i) in config?.lists"

@@ -20,8 +20,13 @@ const mr: MergeRequest = {
 }
 
 const dashboard = (overrides: Partial<Dashboard> = {}): Dashboard => ({
+  version: '1.2.3-abc',
   glabError: null,
-  repos: [{ name: 'group/app', lastUpdated: '2026-12-16T08:00:00Z', error: null }],
+  discoveryError: null,
+  status: null,
+  repos: [
+    { name: 'group/app', source: 'manual', lastUpdated: '2026-12-16T08:00:00Z', error: null },
+  ],
   lists: [{ name: 'To review', mergeRequests: [mr] }],
   ...overrides,
 })
@@ -85,27 +90,62 @@ describe('DashboardPage', () => {
     expect(open).toHaveBeenCalledWith(mr.webUrl, '_blank', 'noopener')
   })
 
-  it('shows lists as loading until every repo was polled (MR-7)', async () => {
+  it('shows rows of polled repos and a loading indicator until all are polled (MR-7)', async () => {
     const repos: RepoStatus[] = [
-      { name: 'group/app', lastUpdated: '2026-12-16T08:00:00Z', error: null },
-      { name: 'group/lib', lastUpdated: null, error: null },
+      { name: 'group/app', source: 'manual', lastUpdated: '2026-12-16T08:00:00Z', error: null },
+      { name: 'group/lib', source: 'manual', lastUpdated: null, error: null },
     ]
-    expect((await mountWith(dashboard({ repos }))).find('.p-datatable-loading-icon').exists()).toBe(
-      true,
-    )
-    repos[1] = { name: 'group/lib', lastUpdated: null, error: 'boom' }
-    expect((await mountWith(dashboard({ repos }))).find('.p-datatable-loading-icon').exists()).toBe(
+    const loading = await mountWith(dashboard({ repos }))
+    expect(loading.find('[aria-label="Loading"]').exists()).toBe(true)
+    expect(loading.find('.p-datatable-loading-icon').exists()).toBe(false)
+    expect(loading.text()).toContain('Fix login')
+    repos[1] = { ...repos[1]!, error: 'boom' }
+    expect((await mountWith(dashboard({ repos }))).find('[aria-label="Loading"]').exists()).toBe(
       false,
     )
   })
 
-  it('shows when each repo was last updated (MR-8)', async () => {
-    const wrapper = await mountWith(dashboard())
-    expect(wrapper.find('time[datetime="2026-12-16T08:00:00Z"]').exists()).toBe(true)
+  it('shows the latest event in a status line that unfolds into the repos (MR-8)', async () => {
+    const at = '2026-12-16T08:00:00Z'
+    const wrapper = await mountWith(
+      dashboard({
+        status: { kind: 'polled', repo: 'group/app', at },
+        repos: [
+          { name: 'group/app', source: 'manual', lastUpdated: at, error: null },
+          { name: 'group/lib', source: 'discovered', lastUpdated: null, error: null },
+        ],
+      }),
+    )
+    expect(wrapper.text()).toContain('Polled group/app')
+    expect(wrapper.find(`time[datetime="${at}"]`).exists()).toBe(true)
+    await wrapper.find('.p-panel-header button').trigger('click')
+    expect(wrapper.text()).toContain('group/app (manually added)')
+    expect(wrapper.text()).toContain('group/lib (discovered): not polled yet')
+  })
+
+  it.each([
+    [{ kind: 'discovering', repo: null, at: '2026-12-16T08:00:00Z' }, 'Discovering repos…'],
+    [{ kind: 'polling', repo: 'group/app', at: '2026-12-16T08:00:00Z' }, 'Polling group/app…'],
+  ] as const)('shows the %j event (MR-8)', async (status, text) => {
+    expect((await mountWith(dashboard({ status }))).text()).toContain(text)
   })
 
   it('prompts to add a repo when none is configured (MR-9)', async () => {
     expect((await mountWith(dashboard({ repos: [] }))).text()).toContain('No repo configured')
+  })
+
+  it('shows a banner for a discovery error (DISC-4)', async () => {
+    const text = (await mountWith(dashboard({ discoveryError: 'no group access' }))).text()
+    expect(text).toContain('Repo discovery failed: no group access')
+  })
+
+  it('folds a list but keeps its header (MR-18)', async () => {
+    const wrapper = await mountWith(dashboard())
+    const table = wrapper.find('.p-datatable')
+    expect(table.classes()).not.toContain('[&_.p-datatable-table-container]:hidden')
+    await wrapper.find('[aria-label="Fold list"]').trigger('click')
+    expect(table.classes()).toContain('[&_.p-datatable-table-container]:hidden')
+    expect(wrapper.text()).toContain('To review')
   })
 
   it('shows a banner for a glab error (ERR-1)', async () => {
@@ -114,7 +154,9 @@ describe('DashboardPage', () => {
   })
 
   it('shows a banner naming a failed repo and its error (ERR-2)', async () => {
-    const repos = [{ name: 'group/lib', lastUpdated: null, error: '404 Not Found' }]
+    const repos: RepoStatus[] = [
+      { name: 'group/lib', source: 'manual', lastUpdated: null, error: '404 Not Found' },
+    ]
     expect((await mountWith(dashboard({ repos }))).text()).toContain(
       'Polling group/lib failed: 404 Not Found',
     )
@@ -199,10 +241,10 @@ describe('DashboardPage', () => {
       expect(putBody(wrapper).lists.map((l) => l.name)).toEqual(['To review', 'Second', 'New'])
     })
 
-    it('addresses lists by config index and shows loading (MR-15)', async () => {
+    it('addresses lists by config index and shows loading (MR-7, MR-15)', async () => {
       const wrapper = await mountWith(dashboard(), undefined, two)
       expect(wrapper.text()).toContain('Second')
-      expect(wrapper.findAll('.p-datatable-loading-icon').length).toBe(2)
+      expect(wrapper.findAll('[aria-label="Loading"]').length).toBe(2)
       await wrapper.findAll('[aria-label="Edit list"]')[1]!.trigger('click')
       await wrapper.find('[aria-label="List name"]').setValue('Renamed')
       await click(wrapper, 'Save')

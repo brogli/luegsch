@@ -2,10 +2,12 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from 'openvue/button'
+import { useGetDashboard } from '@/api/generated/api'
 import DashboardPage from './components/DashboardPage.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
 
 const { t } = useI18n()
+const { data } = useGetDashboard()
 const settingsOpen = ref(false)
 </script>
 
@@ -27,5 +29,8 @@ const settingsOpen = ref(false)
       <DashboardPage @open-settings="settingsOpen = true" />
       <SettingsDialog v-model:visible="settingsOpen" />
     </main>
+    <footer v-if="data" class="mx-auto max-w-7xl px-6 py-4 text-sm text-surface-500">
+      {{ t('dashboard.version', { version: data.version }) }}
+    </footer>
   </div>
 </template>

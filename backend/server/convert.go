@@ -48,7 +48,7 @@ func withEditable(c config.Config, req *oas.Config) config.Config {
 }
 
 func repoStatus(s poller.RepoStatus) oas.RepoStatus {
-	out := oas.RepoStatus{Name: s.Name, LastUpdated: oas.NilDateTime{Null: true}, Error: oas.NilString{Null: true}}
+	out := oas.RepoStatus{Name: s.Name, Source: oas.RepoStatusSource(s.Source), LastUpdated: oas.NilDateTime{Null: true}, Error: oas.NilString{Null: true}}
 	if !s.LastUpdated.IsZero() {
 		out.LastUpdated = oas.NewNilDateTime(s.LastUpdated)
 	}
@@ -90,4 +90,12 @@ func count[T any](s []T, f func(T) bool) int {
 		}
 	}
 	return n
+}
+
+func statusEvent(e poller.Event) oas.StatusEvent {
+	out := oas.StatusEvent{Kind: oas.StatusEventKind(e.Kind), Repo: oas.NilString{Null: true}, At: e.At}
+	if e.Repo != "" {
+		out.Repo = oas.NewNilString(e.Repo)
+	}
+	return out
 }

@@ -66,7 +66,11 @@ components:
         repos:
           description: Manually added repos (MR-17).
           type: array
-          items: { type: string, description: "Repo URL on glab's default host, e.g. https://gitlab.com/group/project" }
+          items:
+            {
+              type: string,
+              description: "Repo URL on glab's default host, e.g. https://gitlab.com/group/project",
+            }
         lists:
           type: array
           items: { $ref: "#/components/schemas/List" }

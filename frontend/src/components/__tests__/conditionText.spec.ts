@@ -26,6 +26,18 @@ describe('describeConditions', () => {
     ).toBe('Fewer than 2 approvals AND not draft')
   })
 
+  it('words requested_changes_by and mergeable (MR-14)', () => {
+    expect(
+      describeConditions(
+        [
+          { fact: 'requested_changes_by', user: 'me', negated: true },
+          { fact: 'mergeable', negated: true },
+        ],
+        t,
+      ),
+    ).toBe('Changes requested by not me AND not mergeable')
+  })
+
   it('says all open MRs without conditions (MR-14)', () => {
     expect(describeConditions([], t)).toBe('All open MRs')
   })

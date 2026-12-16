@@ -18,7 +18,7 @@ func thread(resolved bool, authors ...string) gitlab.Thread {
 
 func TestCOND_Matches(t *testing.T) {
 	mr := gitlab.MergeRequest{
-		Author: "alice", Reviewers: []string{"bob"}, ApprovedBy: []string{"carol", "dan"}, Draft: true,
+		Author: "alice", Reviewers: []string{"bob"}, ApprovedBy: []string{"carol", "dan"}, Draft: true, RequestedChangesBy: []string{"bob"}, Mergeable: true,
 		Threads: []gitlab.Thread{thread(false, "bob", "alice"), thread(true, "carol", "dan")},
 	}
 	empty := gitlab.MergeRequest{Author: "zed", Threads: []gitlab.Thread{{Resolvable: false, Comments: []gitlab.Comment{{Author: "x"}}}}}
@@ -51,6 +51,13 @@ func TestCOND_Matches(t *testing.T) {
 		{"awaiting_reply_from alice (last author)", c("awaiting_reply_from", "alice", 0, false), mr, false},
 		{"awaiting_reply_from anybody", c("awaiting_reply_from", "anybody", 0, false), mr, true},
 		{"awaiting_reply_from anybody none", c("awaiting_reply_from", "anybody", 0, false), empty, false},
+		{"requested_changes_by", c("requested_changes_by", "bob", 0, false), mr, true},
+		{"requested_changes_by other", c("requested_changes_by", "carol", 0, false), mr, false},
+		{"COND-3 requested_changes_by me", c("requested_changes_by", "me", 0, false), mr, false},
+		{"COND-3 requested_changes_by anybody", c("requested_changes_by", "anybody", 0, false), mr, true},
+		{"COND-3 requested_changes_by anybody none", c("requested_changes_by", "anybody", 0, false), empty, false},
+		{"mergeable", c("mergeable", "", 0, false), mr, true},
+		{"mergeable not", c("mergeable", "", 0, false), empty, false},
 		{"negation", c("draft", "", 0, true), mr, false},
 		{"negation anybody", c("reviewer", "anybody", 0, true), empty, true},
 		{"unknown fact", c("nope", "", 0, false), mr, false},

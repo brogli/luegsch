@@ -27,6 +27,10 @@ func fact(c config.Condition, mr gitlab.MergeRequest, me string) bool {
 		return inUsers(mr.Reviewers, u)
 	case config.ApprovedBy:
 		return inUsers(mr.ApprovedBy, u)
+	case config.RequestedChangesBy:
+		return inUsers(mr.RequestedChangesBy, u)
+	case config.Mergeable:
+		return mr.Mergeable
 	case config.ApprovalsAtLeast:
 		return len(mr.ApprovedBy) >= c.Count
 	case config.HasUnresolvedThread:

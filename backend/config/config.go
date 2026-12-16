@@ -4,9 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
+	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -24,9 +25,31 @@ const (
 	Mergeable           = "mergeable"
 )
 
-var (
-	repoRe = regexp.MustCompile(`^[^/\s]+(/[^/\s]+)+$`)
-)
+// ParseRepoURL splits a repo URL like https://gitlab.com/group/sub/project into host and path (MR-17).
+func ParseRepoURL(raw string) (host, path string, err error) {
+	u, perr := url.Parse(raw)
+	if perr != nil {
+		u = &url.URL{}
+	}
+	path = strings.Trim(u.Path, "/")
+	switch {
+	case (u.Scheme != "http" && u.Scheme != "https") || u.Host == "":
+		return "", "", fmt.Errorf("repo %q must be a GitLab URL like https://gitlab.com/group/project", raw)
+	case !strings.Contains(path, "/") || strings.Contains(path, "/-/") || strings.HasSuffix(path, "/-"):
+		return "", "", fmt.Errorf("repo %q must point to a repo (group/project), not to a page inside it", raw)
+	}
+	return u.Host, path, nil
+}
+
+// RepoPaths returns the manually added repos as group/project.
+// Call after Validate.
+func (c Config) RepoPaths() []string {
+	paths := make([]string, len(c.Repos))
+	for i, r := range c.Repos {
+		_, paths[i], _ = ParseRepoURL(r)
+	}
+	return paths
+}
 
 // Default returns the configuration used when config.toml is missing (CFG-3, MR-12).
 func Default() Config {
@@ -100,13 +123,14 @@ func (c Config) Validate() error {
 	}
 	seen := map[string]bool{}
 	for _, r := range c.Repos {
-		if !repoRe.MatchString(r) {
-			add("repo %q must look like group/project", r)
+		_, path, err := ParseRepoURL(r)
+		if err != nil {
+			add("%w", err)
 		}
-		if seen[r] {
+		if seen[path] {
 			add("repo %q is listed twice", r)
 		}
-		seen[r] = true
+		seen[path] = true
 	}
 	for _, l := range c.Lists {
 		if l.Name == "" {

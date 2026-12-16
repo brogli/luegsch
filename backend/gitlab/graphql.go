@@ -11,9 +11,9 @@ const mrQuery = `query($path: ID!, $endCursor: String) {
     mergeRequests(state: opened, first: 20, after: $endCursor) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        iid title webUrl draft updatedAt
+        iid title webUrl draft updatedAt detailedMergeStatus
         author { username }
-        reviewers(first: 100) { nodes { username } }
+        reviewers(first: 100) { nodes { username mergeRequestInteraction { reviewState } } }
         approvedBy(first: 100) { nodes { username } }
         headPipeline { status }
         discussions(first: 100) {
@@ -49,16 +49,17 @@ func (p mrPage) err() error {
 }
 
 type mrNode struct {
-	IID          string
-	Title        string
-	WebURL       string
-	Draft        bool
-	UpdatedAt    time.Time
-	Author       user
-	Reviewers    users
-	ApprovedBy   users
-	HeadPipeline struct{ Status string }
-	Discussions  discussionConn
+	IID                 string
+	Title               string
+	WebURL              string
+	Draft               bool
+	UpdatedAt           time.Time
+	Author              user
+	DetailedMergeStatus string
+	Reviewers           reviewers
+	ApprovedBy          users
+	HeadPipeline        struct{ Status string }
+	Discussions         discussionConn
 }
 
 type discussionConn struct {
@@ -91,6 +92,32 @@ func (dc discussionConn) complete() ([]discussion, bool) {
 type pageInfo struct{ HasNextPage bool }
 
 type user struct{ Username string }
+
+type reviewers struct {
+	Nodes []struct {
+		Username                string
+		MergeRequestInteraction struct{ ReviewState string }
+	}
+}
+
+func (r reviewers) usernames() []string {
+	var names []string
+	for _, n := range r.Nodes {
+		names = append(names, n.Username)
+	}
+	return names
+}
+
+// requestedChanges returns reviewers whose current review requests changes.
+func (r reviewers) requestedChanges() []string {
+	var names []string
+	for _, n := range r.Nodes {
+		if n.MergeRequestInteraction.ReviewState == "REQUESTED_CHANGES" {
+			names = append(names, n.Username)
+		}
+	}
+	return names
+}
 
 type users struct{ Nodes []user }
 

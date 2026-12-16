@@ -26,7 +26,7 @@ func TestCFG4_SaveLoadRoundTrip(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "config.toml")
 	c := Default()
 	c.Username = "alice"
-	c.Repos = []string{"grp/sub/proj"}
+	c.Repos = []string{"https://gitlab.com/grp/sub/proj"}
 	c.Lists = append(c.Lists, List{Name: "x", Conditions: []Condition{
 		{Fact: ApprovalsAtLeast, Count: 2}, {Fact: Reviewer, User: "anybody", Negated: true},
 	}})
@@ -63,6 +63,18 @@ func TestCFG7_InvalidFileRefusedAndUntouched(t *testing.T) {
 	}
 }
 
+func TestMR17_ParseRepoURL(t *testing.T) {
+	host, path, err := ParseRepoURL("https://gitlab.example.com/grp/sub/proj/")
+	if err != nil || host != "gitlab.example.com" || path != "grp/sub/proj" {
+		t.Errorf("got %q %q %v", host, path, err)
+	}
+	c := Default()
+	c.Repos = []string{"http://h/a/b", "https://h/c/d/e"}
+	if got := c.RepoPaths(); !reflect.DeepEqual(got, []string{"a/b", "c/d/e"}) {
+		t.Errorf("RepoPaths = %v", got)
+	}
+}
+
 func TestCFG7_Validate(t *testing.T) {
 	ok := Default()
 	if err := ok.Validate(); err != nil {
@@ -72,7 +84,11 @@ func TestCFG7_Validate(t *testing.T) {
 		"interval":           func(c *Config) { c.PollingIntervalSeconds = 0 },
 		"port high":          func(c *Config) { c.Port = 65536 },
 		"repo":               func(c *Config) { c.Repos = []string{"proj"} },
-		"dup repo":           func(c *Config) { c.Repos = []string{"a/b", "a/b"} },
+		"old group/project":  func(c *Config) { c.Repos = []string{"a/b"} },
+		"ftp":                func(c *Config) { c.Repos = []string{"ftp://gitlab.com/a/b"} },
+		"no project":         func(c *Config) { c.Repos = []string{"https://gitlab.com/a"} },
+		"page inside repo":   func(c *Config) { c.Repos = []string{"https://gitlab.com/a/b/-/merge_requests/1"} },
+		"dup repo":           func(c *Config) { c.Repos = []string{"https://gitlab.com/a/b", "https://gitlab.com/a/b/"} },
 		"empty name":         func(c *Config) { c.Lists = []List{{}} },
 		"user fact w/o user": func(c *Config) { c.Lists = []List{{Name: "a", Conditions: []Condition{{Fact: Author}}}} },
 		"count w/ user": func(c *Config) {

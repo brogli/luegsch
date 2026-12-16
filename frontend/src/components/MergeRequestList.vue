@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/vue-query'
 import Badge from 'openvue/badge'
 import Button from 'openvue/button'
 import InputText from 'openvue/inputtext'
+import ProgressSpinner from 'openvue/progressspinner'
 import Message from 'openvue/message'
 import Column from 'openvue/column'
 import DataTable, { type DataTableRowClickEvent } from 'openvue/datatable'
@@ -36,6 +37,9 @@ const { mutate, error, isPending, reset } = usePutConfig({
     },
   },
 })
+
+// MR-18
+const folded = ref(false)
 
 const edit = () => (draft.value = structuredClone(toRaw(config.value!.lists[props.index])))
 const stop = () => {
@@ -69,7 +73,13 @@ const open = (e: DataTableRowClickEvent<MergeRequest>) =>
 
 <template>
   <!-- rows arrive sorted (MR-5); no sortable columns -->
-  <DataTable :value="list.mergeRequests" :loading data-key="webUrl" row-hover @row-click="open">
+  <DataTable
+    :value="list.mergeRequests"
+    data-key="webUrl"
+    row-hover
+    :class="{ '[&_.p-datatable-table-container]:hidden': folded }"
+    @row-click="open"
+  >
     <template #header>
       <div v-if="draft" class="flex flex-col gap-2">
         <Message v-if="error" severity="error">{{ error.detail ?? error.title }}</Message>
@@ -92,10 +102,19 @@ const open = (e: DataTableRowClickEvent<MergeRequest>) =>
         </div>
       </div>
       <div v-else class="flex items-start gap-2">
+        <Button
+          :icon="folded ? 'oi oi-chevron-right' : 'oi oi-chevron-down'"
+          severity="secondary"
+          text
+          :aria-label="folded ? t('list.unfold') : t('list.fold')"
+          :aria-expanded="!folded"
+          @click="folded = !folded"
+        />
         <div>
           <h2 class="flex items-center gap-2 text-lg font-semibold">
             {{ list.name }}
             <Badge :value="list.mergeRequests.length" severity="secondary" />
+            <ProgressSpinner v-if="loading" class="!m-0 !size-4" :aria-label="t('list.loading')" />
           </h2>
           <p class="text-sm font-normal text-surface-500">
             {{ describeConditions(config?.lists[index]?.conditions ?? [], t) }}

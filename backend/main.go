@@ -44,8 +44,18 @@ func run() error {
 		defer cancel()
 		return glab.Fetch(ctx, repo)
 	}
-	p := poller.New(fetch, cfg.Repos, cfg.PollingInterval())
-	s := server.New(*configPath, cfg, p, glab.User)
+	var s *server.Server
+	discover := func(ctx context.Context) ([]string, error) {
+		me, err := s.Me()
+		if err != nil {
+			return nil, err
+		}
+		ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+		defer cancel()
+		return glab.Discover(ctx, me)
+	}
+	p := poller.New(fetch, discover, cfg.RepoPaths(), cfg.PollingInterval())
+	s = server.New(*configPath, cfg, p, glab, version)
 	s.CheckGlab(context.Background()) // know "me" before the first request (ARCH-6)
 	handler, err := server.Handler(s, cfg.Port, web.Handler())
 	if err != nil {

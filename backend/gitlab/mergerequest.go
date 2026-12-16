@@ -4,17 +4,19 @@ import "time"
 
 // MergeRequest holds what the list conditions and the dashboard row need.
 type MergeRequest struct {
-	Repo           string
-	IID            int
-	Title          string
-	WebURL         string
-	Draft          bool
-	Author         string
-	Reviewers      []string
-	ApprovedBy     []string
-	PipelineStatus string // empty without a pipeline
-	UpdatedAt      time.Time
-	Threads        []Thread
+	Repo               string
+	IID                int
+	Title              string
+	WebURL             string
+	Draft              bool
+	Author             string
+	Reviewers          []string
+	ApprovedBy         []string
+	RequestedChangesBy []string
+	Mergeable          bool
+	PipelineStatus     string // empty without a pipeline
+	UpdatedAt          time.Time
+	Threads            []Thread
 }
 
 // Thread holds comments only; system notes are dropped (COND-4).

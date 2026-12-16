@@ -48,6 +48,15 @@ describe('ConditionEditor', () => {
     expect(w.findComponent(InputText).exists()).toBe(false)
   })
 
+  it('requested_changes_by takes a user, mergeable none (COND-2)', async () => {
+    const conditions: Condition[] = [{ fact: 'draft', negated: false }]
+    const w = mountWith(conditions)
+    await w.findComponent(Select).vm.$emit('update:modelValue', 'requested_changes_by')
+    expect(conditions[0]).toEqual({ fact: 'requested_changes_by', negated: false, user: 'me' })
+    await w.findComponent(Select).vm.$emit('update:modelValue', 'mergeable')
+    expect(conditions[0]).toEqual({ fact: 'mergeable', negated: false })
+  })
+
   it('adds and removes condition rows (COND-1)', async () => {
     const conditions: Condition[] = [{ fact: 'draft', negated: true }]
     const w = mountWith(conditions)

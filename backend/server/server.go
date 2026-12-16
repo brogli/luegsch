@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -29,13 +30,21 @@ const (
 
 type Poller interface {
 	Snapshot() ([]gitlab.MergeRequest, []poller.RepoStatus)
+	Status() (*poller.Event, error)
 	Reconfigure(repos []string, interval time.Duration)
+}
+
+// Glab is what the server needs from the glab CLI.
+type Glab interface {
+	User(ctx context.Context) (string, error)
+	Host(ctx context.Context) (string, error)
 }
 
 type Server struct {
 	path   string
 	poller Poller
-	user   func(ctx context.Context) (string, error)
+	cli    Glab
+	ver    string
 
 	mu       sync.Mutex
 	cfg      config.Config
@@ -43,9 +52,9 @@ type Server struct {
 	glabErr  error
 }
 
-// New serves cfg, which was loaded from path. user returns glab's authenticated user.
-func New(path string, cfg config.Config, p Poller, user func(context.Context) (string, error)) *Server {
-	return &Server{path: path, cfg: cfg, poller: p, user: user}
+// New serves cfg, which was loaded from path. version is shown in the dashboard (VER-3).
+func New(path string, cfg config.Config, p Poller, glab Glab, version string) *Server {
+	return &Server{path: path, cfg: cfg, poller: p, cli: glab, ver: version}
 }
 
 // Handler routes /api to the API and everything else to static.
@@ -78,14 +87,19 @@ func Handler(s *Server, port int, static http.Handler) (http.Handler, error) {
 func (s *Server) GetDashboard(ctx context.Context) (*oas.Dashboard, error) {
 	mrs, statuses := s.poller.Snapshot()
 	cfg := s.config()
-	me, glabErr := s.glab()
-	if cfg.Username != "" {
-		me = cfg.Username
-	}
+	_, glabErr := s.glab()
+	me, _ := s.Me()
+	event, discoveryErr := s.poller.Status()
 
-	d := &oas.Dashboard{GlabError: oas.NilString{Null: true}}
+	d := &oas.Dashboard{Version: s.ver, GlabError: oas.NilString{Null: true}, DiscoveryError: oas.NilString{Null: true}, Status: oas.NilStatusEvent{Null: true}}
 	if glabErr != nil {
 		d.GlabError = oas.NewNilString(glabErr.Error())
+	}
+	if discoveryErr != nil {
+		d.DiscoveryError = oas.NewNilString(discoveryErr.Error())
+	}
+	if event != nil {
+		d.Status = oas.NewNilStatusEvent(statusEvent(*event))
 	}
 	for _, st := range statuses {
 		d.Repos = append(d.Repos, repoStatus(st))
@@ -101,20 +115,40 @@ func (s *Server) GetConfig(context.Context) (*oas.Config, error) {
 	return &c, nil
 }
 
-func (s *Server) PutConfig(_ context.Context, req *oas.Config) (*oas.Config, error) {
+func (s *Server) PutConfig(ctx context.Context, req *oas.Config) (*oas.Config, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cfg := withEditable(s.cfg, req)
 	if err := cfg.Validate(); err != nil {
 		return nil, invalidError{err}
 	}
+	if err := s.checkHost(ctx, cfg.Repos); err != nil {
+		return nil, err
+	}
 	if err := config.Save(s.path, cfg); err != nil {
 		return nil, err
 	}
 	s.cfg = cfg
-	s.poller.Reconfigure(cfg.Repos, cfg.PollingInterval())
+	s.poller.Reconfigure(cfg.RepoPaths(), cfg.PollingInterval())
 	c := apiConfig(cfg)
 	return &c, nil
+}
+
+// checkHost rejects repos outside glab's default host (ARCH-7, MR-17).
+func (s *Server) checkHost(ctx context.Context, repos []string) error {
+	if len(repos) == 0 {
+		return nil
+	}
+	want, err := s.cli.Host(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range repos {
+		if host, _, _ := config.ParseRepoURL(r); host != want {
+			return invalidError{fmt.Errorf("repo %q is not on glab's host %s", r, want)}
+		}
+	}
+	return nil
 }
 
 // NewError maps every error to a problem. Internal details are logged, not sent (API-5).
@@ -141,6 +175,16 @@ func (s *Server) config() config.Config {
 	return s.cfg
 }
 
+// Me returns "me": the configured username, else glab's authenticated user (ARCH-6).
+func (s *Server) Me() (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cfg.Username != "" {
+		return s.cfg.Username, nil
+	}
+	return s.glabUser, s.glabErr
+}
+
 // Run rechecks glab's authenticated user until ctx ends. Call CheckGlab first so the user is known before serving.
 func (s *Server) Run(ctx context.Context) {
 	for {
@@ -161,7 +205,7 @@ func (s *Server) Run(ctx context.Context) {
 func (s *Server) CheckGlab(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	user, err := s.user(ctx)
+	user, err := s.cli.User(ctx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err == nil {

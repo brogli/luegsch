@@ -13,7 +13,13 @@ const { t } = useI18n()
 const conditions = defineModel<Condition[]>({ required: true })
 
 const facts = Object.values(ConditionFact).map((value) => ({ value, label: t(`fact.${value}`) }))
-const userFacts: ConditionFact[] = ['author', 'reviewer', 'approved_by', 'awaiting_reply_from']
+const userFacts: ConditionFact[] = [
+  'author',
+  'reviewer',
+  'approved_by',
+  'awaiting_reply_from',
+  'requested_changes_by',
+]
 const userChoices = [
   { label: t('editor.me'), value: 'me' },
   { label: t('editor.anybody'), value: 'anybody' },
