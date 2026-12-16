@@ -1,0 +1,114 @@
+package gitlab
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+// fakeGlab returns a client whose glab is a shell script running body.
+func fakeGlab(t *testing.T, body string) Client {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "glab")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return Client{Bin: bin}
+}
+
+// Two GraphQL pages; !2 has more discussions than fetched, so its threads come from REST.
+const fetchScript = `case "$*" in
+*graphql*--paginate*) cat <<'EOF'
+{"data":{"project":{"mergeRequests":{"pageInfo":{"hasNextPage":true,"endCursor":"x"},"nodes":[
+ {"iid":"1","title":"One","webUrl":"https://gitlab.example/g/p/-/merge_requests/1","draft":true,"updatedAt":"2026-12-16T10:00:00Z",
+  "author":{"username":"alice"},"reviewers":{"nodes":[{"username":"bob"}]},"approvedBy":{"nodes":[{"username":"carol"}]},
+  "headPipeline":{"status":"SUCCESS"},
+  "discussions":{"pageInfo":{"hasNextPage":false},"nodes":[
+   {"resolvable":true,"resolved":false,"notes":{"pageInfo":{"hasNextPage":false},"nodes":[
+    {"system":false,"author":{"username":"bob"}},{"system":true,"author":{"username":"alice"}}]}},
+   {"resolvable":false,"resolved":false,"notes":{"pageInfo":{"hasNextPage":false},"nodes":[
+    {"system":true,"author":{"username":"alice"}}]}}]}}]}}}}
+{"data":{"project":{"mergeRequests":{"pageInfo":{"hasNextPage":false,"endCursor":"y"},"nodes":[
+ {"iid":"2","title":"Two","webUrl":"u2","draft":false,"updatedAt":"2026-12-15T10:00:00Z",
+  "author":null,"reviewers":{"nodes":[]},"approvedBy":{"nodes":[]},"headPipeline":null,
+  "discussions":{"pageInfo":{"hasNextPage":true},"nodes":[]}}]}}}}
+EOF
+;;
+*"--paginate --output ndjson projects/g%2Fp/merge_requests/2/discussions") cat <<'EOF'
+{"individual_note":false,"resolvable":true,"resolved":true,"notes":[{"system":false,"author":{"username":"bob"}},{"system":false,"author":{"username":"alice"}}]}
+{"individual_note":true,"resolvable":false,"notes":[{"system":true,"author":{"username":"alice"}}]}
+EOF
+;;
+*) echo "unexpected args: $*" >&2; exit 2 ;;
+esac`
+
+// ARCH-8, COND-4
+func TestFetch(t *testing.T) {
+	got, err := fakeGlab(t, fetchScript).Fetch(t.Context(), "g/p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []MergeRequest{{
+		Repo: "g/p", IID: 1, Title: "One", WebURL: "https://gitlab.example/g/p/-/merge_requests/1", Draft: true,
+		Author: "alice", Reviewers: []string{"bob"}, ApprovedBy: []string{"carol"}, PipelineStatus: "SUCCESS",
+		UpdatedAt: time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC),
+		Threads:   []Thread{{Resolvable: true, Notes: []Note{{Author: "bob"}}}},
+	}, {
+		Repo: "g/p", IID: 2, Title: "Two", WebURL: "u2",
+		UpdatedAt: time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC),
+		Threads:   []Thread{{Resolvable: true, Resolved: true, Notes: []Note{{Author: "bob"}, {Author: "alice"}}}},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+// ERR-1, ERR-2
+func TestFetchErrors(t *testing.T) {
+	tests := []struct {
+		name    string
+		script  string
+		wantIs  error
+		wantMsg string
+	}{
+		{"GraphQL errors with exit 0", `echo '{"errors":[{"message":"Timeout on MergeRequest.iid"}]}'`, nil, "Timeout on MergeRequest.iid"},
+		{"unknown project", `echo '{"data":{"project":null}}'`, nil, "project g/p not found"},
+		{"not authenticated", `echo '{"message":"401 Unauthorized"}'; echo 'glab: 401 Unauthorized (HTTP 401)' >&2; exit 1`, ErrNotAuthenticated, "HTTP 401"},
+		{"other failure", `echo '  glab: connection refused  ' >&2; exit 1`, nil, "glab: connection refused"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := fakeGlab(t, tt.script).Fetch(t.Context(), "g/p")
+			if err == nil || !strings.Contains(err.Error(), tt.wantMsg) {
+				t.Fatalf("err = %v, want containing %q", err, tt.wantMsg)
+			}
+			if tt.wantIs != nil && !errors.Is(err, tt.wantIs) {
+				t.Errorf("err = %v, want errors.Is %v", err, tt.wantIs)
+			}
+		})
+	}
+}
+
+// ARCH-6
+func TestUser(t *testing.T) {
+	c := fakeGlab(t, `[ "$*" = "api user" ] && echo '{"id":1,"username":"alice"}'`)
+	got, err := c.User(t.Context())
+	if err != nil || got != "alice" {
+		t.Errorf("User() = %q, %v; want alice", got, err)
+	}
+}
+
+// ERR-1
+func TestGlabMissing(t *testing.T) {
+	c := Client{Bin: filepath.Join(t.TempDir(), "glab")}
+	if _, err := c.User(t.Context()); !errors.Is(err, ErrGlabMissing) {
+		t.Errorf("User() err = %v, want ErrGlabMissing", err)
+	}
+	if _, err := c.Fetch(t.Context(), "g/p"); !errors.Is(err, ErrGlabMissing) {
+		t.Errorf("Fetch() err = %v, want ErrGlabMissing", err)
+	}
+}
