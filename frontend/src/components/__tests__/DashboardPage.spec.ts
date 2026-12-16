@@ -33,10 +33,14 @@ const config: Config = {
   lists: [{ name: 'To review', conditions: [{ fact: 'reviewer', user: 'me', negated: false }] }],
 }
 
-const mountWith = async (body: Dashboard, putResponse: Response = Response.json(config)) => {
+const mountWith = async (
+  body: Dashboard,
+  putResponse: Response = Response.json(config),
+  cfg: Config = config,
+) => {
   const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
     async (url, init) =>
-      init?.method === 'PUT' ? putResponse : Response.json(url.includes('config') ? config : body),
+      init?.method === 'PUT' ? putResponse : Response.json(url.includes('config') ? cfg : body),
   )
   vi.stubGlobal('fetch', fetchMock)
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -178,5 +182,32 @@ describe('DashboardPage', () => {
     await click(wrapper, 'Cancel')
     expect(wrapper.find('[aria-label="List name"]').exists()).toBe(false)
     expect(wrapper.fetchMock.mock.calls.some(([, i]) => i?.method === 'PUT')).toBe(false)
+  })
+
+  describe('when dashboard and config list counts differ', () => {
+    const two: Config = {
+      ...config,
+      lists: [config.lists[0]!, { name: 'Second', conditions: [] }],
+    }
+
+    it('appends a new list instead of overwriting one (MR-16)', async () => {
+      const wrapper = await mountWith(dashboard(), undefined, two)
+      await click(wrapper, 'Add list')
+      await wrapper.find('[aria-label="List name"]').setValue('New')
+      await click(wrapper, 'Save')
+      await flushPromises()
+      expect(putBody(wrapper).lists.map((l) => l.name)).toEqual(['To review', 'Second', 'New'])
+    })
+
+    it('addresses lists by config index and shows loading (MR-15)', async () => {
+      const wrapper = await mountWith(dashboard(), undefined, two)
+      expect(wrapper.text()).toContain('Second')
+      expect(wrapper.findAll('.p-datatable-loading-icon').length).toBe(2)
+      await wrapper.findAll('[aria-label="Edit list"]')[1]!.trigger('click')
+      await wrapper.find('[aria-label="List name"]').setValue('Renamed')
+      await click(wrapper, 'Save')
+      await flushPromises()
+      expect(putBody(wrapper).lists.map((l) => l.name)).toEqual(['To review', 'Renamed'])
+    })
   })
 })

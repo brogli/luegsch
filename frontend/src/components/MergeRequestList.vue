@@ -44,7 +44,8 @@ const stop = () => {
 const put = (lists: List[]) => mutate({ data: { ...config.value!, lists } })
 const save = () => {
   const lists = [...config.value!.lists]
-  lists[props.index] = draft.value!
+  if (props.isNew) lists.push(draft.value!)
+  else lists[props.index] = draft.value!
   put(lists)
 }
 const remove = () => {
