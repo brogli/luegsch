@@ -51,6 +51,13 @@ Not used: Vue Router, Pinia, Playwright, Stylelint.
 - RUN-2: The only outside dependencies are the nix package manager and the host's authenticated `glab` CLI.
 - RUN-3: `nix develop` gives a shell in which the Vite dev server proxies API calls to the Go backend.
 
+## CI
+
+- CI-1: A GitHub Actions workflow runs on every pull request and every push to `main`.
+- CI-2: It fails if linting, formatting or any test fails, or if the package does not build.
+- CI-3: It uses the same nix flake as local development, so CI and local results match.
+- CI-4: Runs cache build results, so parts that did not change are not downloaded or rebuilt.
+
 ## Tests
 
 - TEST-1: Go unit tests cover condition evaluation.
