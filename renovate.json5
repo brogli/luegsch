@@ -58,5 +58,10 @@
       matchUpdateTypes: ["lockFileMaintenance"],
       schedule: ["at any time"],
     },
+    {
+      description: "flake.nix pins pnpmDeps/vendorHash, which Renovate can't update; a human must fix them, so no auto-merge. Must come last.",
+      matchManagers: ["npm", "gomod"],
+      automerge: false,
+    },
   ],
 }

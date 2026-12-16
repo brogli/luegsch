@@ -118,6 +118,8 @@
       formatter = forAllSystems (system: (perSystem system).treefmt.config.build.wrapper);
       checks = forAllSystems (system: {
         formatting = (perSystem system).treefmt.config.build.check ./.;
+        # catches stale pnpmDeps/vendorHash after lock file changes
+        package = self.packages.${system}.default;
       });
     };
 }
