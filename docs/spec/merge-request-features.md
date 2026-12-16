@@ -1,24 +1,54 @@
 # Merge Request Features
 
-This describes the main features for the users.
+## Page
 
-- the frontend contains a couple of lists of Gitlab merge requests
-- these lists of merge requests can be configured through an MR query language (see below). MR query language is an implementation hint, in the GUI it's by clicking.
-- the app comes with a set of default MR lists with are configured with a default query (see below)
-- MR lists can be added or removed
+- MR-1: The page shows the MR lists stacked vertically, in config order. Each list is a table with the list's name and MR count in its header.
+- MR-2: A list shows the open MRs of the configured repos that match all of its conditions.
+- MR-3: Each row shows: title, repo, author, reviewers, approval count, unresolved thread count, pipeline status, last-updated time.
+- MR-4: A draft MR is marked with a "draft" badge. Drafts are not filtered out unless a list says so.
+- MR-5: Rows are sorted by last-updated time, newest first. There are no sort controls.
+- MR-6: Clicking a row opens the MR in GitLab.
+- MR-7: A list shows a loading state until every configured repo has been polled once, whether the poll succeeded or failed.
+- MR-8: The page shows when each repo was last updated.
+- MR-9: If no repo is configured, the page prompts the user to add one.
 
-## MR query language
+## Managing lists
+
+- MR-10: Lists can be added, edited (name and conditions) and removed in the GUI. Their order cannot be changed in the GUI.
+- MR-11: Conditions are built by clicking, not by typing a query.
+- MR-12: The app comes with the default lists below.
+
+## Settings
+
+- MR-13: A settings dialog edits the repos, the polling interval and the username.
+
+## Conditions
+
+- COND-1: A list is a flat sequence of conditions joined by AND. There is no OR and no nesting.
+- COND-2: A condition is one fact from the table below, with its parameter, optionally negated.
+- COND-3: A user parameter (U) is "me", a GitLab username, or "anybody". With "anybody" the fact is true if it is true for at least one user.
+- COND-4: System notes (e.g. "added 1 commit") are not comments.
+
+| Fact                  | Parameter | True when                                                                                 |
+| --------------------- | --------- | ----------------------------------------------------------------------------------------- |
+| `author`              | U         | U opened the MR.                                                                          |
+| `reviewer`            | U         | U is assigned as reviewer.                                                                |
+| `approved_by`         | U         | U has approved the MR.                                                                    |
+| `approvals_at_least`  | N         | The MR has at least N approvals.                                                          |
+| `has_unresolved_thread` | none    | At least one thread is unresolved.                                                        |
+| `awaiting_reply`      | U         | An unresolved thread exists in which U has commented and whose last comment is not by U.  |
+| `draft`               | none      | The MR is a draft.                                                                        |
 
 Examples:
 
-- MRs, _where_ _somebody_ is assigned reviewer _and_ MR has _N_ approvals.
-- MRs, opened by _somebody_, where _nobody_ is assigned reviewer.
-- MRs, where _somebody_ made a comment that got at least one replies.
+- MRs where alice is reviewer and that have 2 approvals: `reviewer alice` AND `approvals_at_least 2`
+- MRs opened by alice where nobody is reviewer: `author alice` AND NOT `reviewer anybody`
+- MRs where alice commented and got a reply: `awaiting_reply alice`
 
-It should be a concatenable sequence of conditions (where, and, not, etc), some predefined facts (e.g. is assigned reviewer) and parameters (e.g. "somebody" is a gitlab user).
+## Default lists
 
-## Defaults
-
-List 1: MRs where I'm assigned reviewer, and have no approval by me.
-List 2: MRs where I made a comment, and someone has replied to the comment.
-List 3: MRs where I'm the author and that contains comments by others.
+| Name                     | Conditions                                     |
+| ------------------------ | ---------------------------------------------- |
+| To review                | `reviewer me` AND NOT `approved_by me`         |
+| Awaiting my reply        | `awaiting_reply me`                            |
+| My MRs with open threads | `author me` AND `has_unresolved_thread`        |

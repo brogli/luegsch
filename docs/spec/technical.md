@@ -1,38 +1,55 @@
 # Technical Spec
 
-For frontend/project wide scaffolding, inspiration from https://github.com/brogli/opinionated-vuejs-starter can be taken.
+For frontend and project-wide scaffolding, take inspiration from https://github.com/brogli/opinionated-vuejs-starter.
 
-## Project Scaffolding
+## Project scaffolding
 
-- has a nix shell that provides the necessary dependencies
-- renovate.json5 for renovate
-- treefmt is used for repo wide linting / formatting
-- frontend folder for frontend, backend folder for backend
+- TECH-1: A nix flake provides the dev shell and the runnable package.
+- TECH-2: `renovate.json5` configures Renovate.
+- TECH-3: treefmt does repo-wide linting and formatting.
+- TECH-4: The frontend lives in `frontend/`, the backend in `backend/`.
 
 ## Frontend
 
-- VueJs
+- Vue.js
 - TypeScript
-- Vue Router
-- Pinia
 - ESLint + Oxlint
 - Oxfmt
 - Vitest
-- Playwright
 - pnpm
-- OpenVue (Fork of PrimeVue)
+- OpenVue (fork of PrimeVue)
 - OpenIcons
 - Tailwind CSS
-- Stylelint
 - VueUse
+- Orval
+- Vue Query (TanStack Query)
+
+Not used: Vue Router, Pinia, Playwright, Stylelint.
 
 ## Backend
 
 - Go
-- OpenApi
-- Ogen Openapi code generator for Go
-- The backend talks to the host machine's glab cli.
+- ogen
+- TOML for the config file
+- TECH-5: The backend is a few flat packages, without further layering.
 
-## Run the app
+## API contract
 
-- As a user I want to run "nix run ." in the project root, nothing more. Only outside dependencies are nix package manager and the host's glab cli
+- API-1: The API between frontend and backend is defined once, in a handwritten OpenAPI 3.1 file. Every API change starts there.
+- API-2: The Go server code (ogen) and the frontend client code (Orval) are generated from that file. Generated code is never edited or duplicated by hand.
+- API-3: Generated code is not checked in. It is generated when needed.
+- API-4: All errors have one shape. The frontend gets typed data on success and a typed error on failure.
+- API-5: Invalid input is reported as a client error. Internal error details are logged, not sent to the client.
+
+## Run
+
+- RUN-1: `nix run .` in the repo root builds the frontend into the Go binary and starts the app. Nothing else is needed.
+- RUN-2: The only outside dependencies are the nix package manager and the host's authenticated `glab` CLI.
+- RUN-3: `nix develop` gives a shell in which the Vite dev server proxies API calls to the Go backend.
+
+## Tests
+
+- TEST-1: Go unit tests cover condition evaluation.
+- TEST-2: Go unit tests cover the poll scheduler against a fake `glab`.
+- TEST-3: Vitest covers the frontend.
+- TEST-4: There are no browser end-to-end tests.

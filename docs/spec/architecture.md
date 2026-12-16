@@ -1,12 +1,32 @@
 # Architecture
 
-- a single Go binary that runs locally, serves the frontend and talks to the host's glab cli
-- the backend polls Gitlab at a configured interval
-- the backend only runs on localhost or 127.0.0.1
+- ARCH-1: A single Go binary runs locally, serves the frontend and reads GitLab by shelling out to the host's `glab` CLI. Each call uses REST or GraphQL, whichever fits it better.
+- ARCH-2: The server binds `127.0.0.1` only, on the configured port. On start it prints its URL. It does not open a browser.
+- ARCH-3: The app never writes to GitLab.
+- ARCH-4: The backend keeps an in-memory snapshot of all open MRs of the configured repos, with the data the facts and the row need (see [merge-request-features.md](merge-request-features.md)). Nothing is persisted between runs.
+- ARCH-5: MR lists are evaluated locally against the snapshot. A list causes no GitLab calls of its own.
+- ARCH-6: "me" is the configured username. If it is empty, "me" is glab's authenticated user.
+- ARCH-7: All repos live on glab's default host.
+- ARCH-8: The snapshot holds all threads of every open MR, however many there are.
+
+## Security
+
+- SEC-1: A web page open in the user's browser cannot read data from the app or change it. The server rejects every request that is not addressed to its own local address.
+- SEC-2: The API has no authentication. Frontend and API are served from the same origin.
 
 ## Polling
 
-- the app polly each configured repo in the configured interval
-- it does not poll all repos at the same time
-- it does not stresstest gitlab's api
-- it does poll asynchronously and non blocking
+- POLL-1: Each configured repo is polled once per polling interval.
+- POLL-2: Repos are polled one at a time, spread evenly over the interval. Example: 6 repos at 60 s means one poll every 10 s.
+- POLL-4: Polling never blocks serving the frontend.
+- POLL-5: On start, every repo is polled once right away, still one at a time.
+- POLL-6: Polls never overlap. If a poll runs past its slot, the next repo starts when it finishes.
+
+## Frontend refresh
+
+- REF-1: The frontend re-fetches the lists from the backend every 5 seconds. There is no server push.
+
+## Errors
+
+- ERR-1: If `glab` is missing or not authenticated, the UI shows a banner naming the problem.
+- ERR-2: If polling a repo fails, the UI shows a banner naming the repo and the error. The repo's last good snapshot is kept.
