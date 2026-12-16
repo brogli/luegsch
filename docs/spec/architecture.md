@@ -6,7 +6,7 @@
 - ARCH-4: The backend keeps an in-memory snapshot of all open MRs of the polled repos, with the data the facts and the row need (see [merge-request-features.md](merge-request-features.md)). Nothing is persisted between runs.
 - ARCH-5: MR lists are evaluated locally against the snapshot. A list causes no GitLab calls of its own.
 - ARCH-6: "me" is the configured username. If it is empty, "me" is glab's authenticated user.
-- ARCH-7: All repos live on glab's default host.
+- ARCH-7: All repos live on glab's default host. A manually added repo that is not on it, or that cannot be checked yet because glab fails, is not polled. Its banner (ERR-2) names the reason.
 - ARCH-8: The snapshot holds all threads of every open MR, however many there are.
 
 ## Security
