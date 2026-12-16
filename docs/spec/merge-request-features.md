@@ -8,7 +8,7 @@
 - MR-4: A draft MR is marked with a "draft" badge. Drafts are not filtered out unless a list says so.
 - MR-5: Rows are sorted by last-updated time, newest first. There are no sort controls.
 - MR-6: Clicking a row opens the MR in GitLab.
-- MR-7: A list shows a loading state until every polled repo has been polled once, whether the poll succeeded or failed.
+- MR-7: Rows show as soon as their repo has been polled. Loading never blocks or hides a list. Until every polled repo has been polled once, whether the poll succeeded or failed, the list's header shows that it is still loading.
 - MR-8: The dashboard shows when each repo was last updated.
 - MR-9: If no repo is manually added or discovered, the dashboard prompts the user to add one.
 
