@@ -6,7 +6,7 @@ paths:
   /api/dashboard:
     get:
       operationId: getDashboard
-      summary: Repo poll status and every configured list, evaluated against the snapshot.
+      summary: Polling status and every configured list, evaluated against the snapshot.
       responses:
         "200":
           description: OK
@@ -64,8 +64,9 @@ components:
           description: GitLab username meant by "me". Empty means glab's authenticated user.
         pollingIntervalSeconds: { type: integer, minimum: 1 }
         repos:
+          description: Manually added repos (MR-17).
           type: array
-          items: { type: string, description: "group/project" }
+          items: { type: string, description: "Repo URL on glab's default host, e.g. https://gitlab.com/group/project" }
         lists:
           type: array
           items: { $ref: "#/components/schemas/List" }
@@ -92,6 +93,8 @@ components:
               has_unresolved_thread,
               awaiting_reply_from,
               draft,
+              requested_changes_by,
+              mergeable,
             ]
         negated: { type: boolean }
         user:
@@ -103,23 +106,54 @@ components:
           description: For approvals_at_least.
     Dashboard:
       type: object
-      required: [glabError, repos, lists]
+      required: [version, glabError, discoveryError, status, repos, lists]
       properties:
+        version:
+          type: string
+          description: App version as x.y.z-shorthash, plus -dirty for uncommitted builds (VER-3).
         glabError:
           type: [string, "null"]
           description: Set when glab is missing or not authenticated.
+        discoveryError:
+          type: [string, "null"]
+          description: Error of the last discovery, null if it succeeded (DISC-4).
+        status:
+          description: The latest event (MR-8), null before the first one.
+          oneOf:
+            - { $ref: "#/components/schemas/StatusEvent" }
+            - { type: "null" }
         repos:
+          description: The polled repos.
           type: array
           items: { $ref: "#/components/schemas/RepoStatus" }
         lists:
           type: array
           items: { $ref: "#/components/schemas/ListResult" }
+    StatusEvent:
+      type: object
+      required: [kind, repo, at]
+      properties:
+        kind:
+          type: string
+          enum: [discovering, polling, polled]
+          description: polled means the poll finished, successfully or not.
+        repo:
+          type: [string, "null"]
+          description: group/project; null for discovering.
+        at:
+          type: string
+          format: date-time
+          description: When the event started (discovering, polling) or finished (polled).
     RepoStatus:
       description: A repo is polled once lastUpdated or error is set.
       type: object
-      required: [name, lastUpdated, error]
+      required: [name, source, lastUpdated, error]
       properties:
-        name: { type: string }
+        name: { type: string, description: group/project }
+        source:
+          type: string
+          enum: [manual, discovered]
+          description: manual wins if a repo is both.
         lastUpdated:
           type: [string, "null"]
           format: date-time

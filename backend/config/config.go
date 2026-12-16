@@ -20,6 +20,8 @@ const (
 	HasUnresolvedThread = "has_unresolved_thread"
 	AwaitingReplyFrom   = "awaiting_reply_from"
 	Draft               = "draft"
+	RequestedChangesBy  = "requested_changes_by"
+	Mergeable           = "mergeable"
 )
 
 var (
@@ -36,6 +38,8 @@ func Default() Config {
 			{Name: "To review", Conditions: []Condition{
 				{Fact: Reviewer, User: "me"},
 				{Fact: ApprovedBy, User: "me", Negated: true},
+				{Fact: RequestedChangesBy, User: "me", Negated: true},
+				{Fact: Draft, Negated: true},
 			}},
 			{Name: "Awaiting my reply", Conditions: []Condition{
 				{Fact: AwaitingReplyFrom, User: "me"},
@@ -43,6 +47,16 @@ func Default() Config {
 			{Name: "My MRs with open threads", Conditions: []Condition{
 				{Fact: Author, User: "me"},
 				{Fact: HasUnresolvedThread},
+				{Fact: Draft, Negated: true},
+			}},
+			{Name: "Ready to merge", Conditions: []Condition{
+				{Fact: Author, User: "me"},
+				{Fact: Mergeable},
+				{Fact: HasUnresolvedThread, Negated: true},
+			}},
+			{Name: "My drafts", Conditions: []Condition{
+				{Fact: Author, User: "me"},
+				{Fact: Draft},
 			}},
 		},
 	}
@@ -109,7 +123,7 @@ func (c Config) Validate() error {
 
 func (c Condition) validate() error {
 	switch c.Fact {
-	case Author, Reviewer, ApprovedBy, AwaitingReplyFrom:
+	case Author, Reviewer, ApprovedBy, AwaitingReplyFrom, RequestedChangesBy:
 		if c.User == "" || c.Count != 0 {
 			return fmt.Errorf("%s needs a user and no count", c.Fact)
 		}
@@ -117,7 +131,7 @@ func (c Condition) validate() error {
 		if c.User != "" || c.Count < 0 {
 			return fmt.Errorf("%s needs a count >= 0 and no user", c.Fact)
 		}
-	case HasUnresolvedThread, Draft:
+	case HasUnresolvedThread, Draft, Mergeable:
 		if c.User != "" || c.Count != 0 {
 			return fmt.Errorf("%s takes no parameter", c.Fact)
 		}
