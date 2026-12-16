@@ -36,29 +36,19 @@ const click = (w: Awaited<ReturnType<typeof setup>>['wrapper'], label: string) =
 describe('SettingsDialog', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('PUTs the whole config with the edits, then closes and invalidates (MR-13, MR-10)', async () => {
+  it('PUTs the whole config with the edits, then closes and invalidates (MR-13)', async () => {
     const { wrapper, fetchMock, invalidate } = await setup(Response.json(config))
     await wrapper.find('[aria-label="New repo"]').setValue('group/other')
     await click(wrapper, 'Add repo')
-    await click(wrapper, 'Add list')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')!
     const body = JSON.parse(put[1]!.body as string) as Config
     expect(body.repos).toEqual(['group/app', 'group/other'])
-    expect(body.lists).toHaveLength(2)
+    expect(body.lists).toEqual(config.lists)
     expect(invalidate).toHaveBeenCalled()
     expect(wrapper.emitted('update:visible')).toEqual([[false]])
-  })
-
-  it('removes a list (MR-10)', async () => {
-    const { wrapper, fetchMock } = await setup(Response.json(config))
-    await wrapper.find('[aria-label="Remove list"]').trigger('click')
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-    const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')!
-    expect((JSON.parse(put[1]!.body as string) as Config).lists).toEqual([])
   })
 
   it('shows the problem detail on 400 and stays open (API-4)', async () => {

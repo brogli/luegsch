@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import Message from 'openvue/message'
 import ProgressSpinner from 'openvue/progressspinner'
 import { useGetDashboard } from '@/api/generated/api'
@@ -11,6 +11,7 @@ defineEmits<{ openSettings: [] }>()
 
 const { data, error } = useGetDashboard({ query: { refetchInterval: 5000 } }) // REF-1
 
+const adding = ref(false)
 const repos = computed(() => data.value?.repos ?? [])
 const allReposPolled = computed(() => repos.value.every((r) => r.lastUpdated || r.error))
 </script>
@@ -38,10 +39,27 @@ const allReposPolled = computed(() => repos.value.every((r) => r.lastUpdated || 
       </ul>
 
       <MergeRequestList
-        v-for="list in data.lists"
+        v-for="(list, i) in data.lists"
         :key="list.name"
         :list="list"
+        :index="i"
         :loading="!allReposPolled"
+      />
+      <MergeRequestList
+        v-if="adding"
+        :list="{ name: '', mergeRequests: [] }"
+        :index="data.lists.length"
+        is-new
+        :loading="false"
+        @done="adding = false"
+      />
+      <Button
+        v-if="!adding"
+        label="Add list"
+        icon="oi oi-plus"
+        severity="secondary"
+        class="self-start"
+        @click="adding = true"
       />
     </template>
   </div>

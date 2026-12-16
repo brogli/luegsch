@@ -1,12 +1,57 @@
 <script setup lang="ts">
+import { ref, toRaw } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
 import Badge from 'openvue/badge'
+import Button from 'openvue/button'
+import InputText from 'openvue/inputtext'
+import Message from 'openvue/message'
 import Column from 'openvue/column'
 import DataTable, { type DataTableRowClickEvent } from 'openvue/datatable'
 import Tag from 'openvue/tag'
-import type { ListResult, MergeRequest } from '@/api/generated/api'
+import {
+  useGetConfig,
+  usePutConfig,
+  type List,
+  type ListResult,
+  type MergeRequest,
+} from '@/api/generated/api'
+import { describeConditions } from '@/conditionText'
+import ConditionEditor from './ConditionEditor.vue'
 import TimeAgo from './TimeAgo.vue'
 
-defineProps<{ list: ListResult; loading: boolean }>()
+const props = defineProps<{ list: ListResult; index: number; loading: boolean; isNew?: boolean }>()
+const emit = defineEmits<{ done: [] }>()
+
+// MR-15, MR-16: edit one list in place; saving PUTs the whole config with that list replaced.
+const { data: config } = useGetConfig()
+const draft = ref<List | undefined>(props.isNew ? { name: '', conditions: [] } : undefined)
+const queryClient = useQueryClient()
+const { mutate, error, isPending, reset } = usePutConfig({
+  mutation: {
+    onSuccess: async () => {
+      await queryClient.invalidateQueries()
+      stop()
+    },
+  },
+})
+
+const edit = () => (draft.value = structuredClone(toRaw(config.value!.lists[props.index])))
+const stop = () => {
+  draft.value = undefined
+  reset()
+  emit('done')
+}
+const put = (lists: List[]) => mutate({ data: { ...config.value!, lists } })
+const save = () => {
+  const lists = [...config.value!.lists]
+  lists[props.index] = draft.value!
+  put(lists)
+}
+const remove = () => {
+  if (props.isNew) return stop()
+  if (confirm(`Remove list "${props.list.name}"?`))
+    put(config.value!.lists.filter((_, i) => i !== props.index))
+}
 
 const pipelineSeverity: Record<string, string> = {
   success: 'success',
@@ -23,10 +68,35 @@ const open = (e: DataTableRowClickEvent<MergeRequest>) =>
   <!-- rows arrive sorted (MR-5); no sortable columns -->
   <DataTable :value="list.mergeRequests" :loading data-key="webUrl" row-hover @row-click="open">
     <template #header>
-      <h2 class="flex items-center gap-2 text-lg font-semibold">
-        {{ list.name }}
-        <Badge :value="list.mergeRequests.length" severity="secondary" />
-      </h2>
+      <div v-if="draft" class="flex flex-col gap-2">
+        <Message v-if="error" severity="error">{{ error.detail ?? error.title }}</Message>
+        <InputText v-model="draft.name" placeholder="List name" aria-label="List name" />
+        <ConditionEditor v-model="draft.conditions" />
+        <div class="flex gap-2">
+          <Button label="Save" :loading="isPending" @click="save" />
+          <Button label="Cancel" severity="secondary" @click="stop" />
+          <Button label="Remove" severity="danger" text class="ml-auto" @click="remove" />
+        </div>
+      </div>
+      <div v-else class="flex items-start gap-2">
+        <div>
+          <h2 class="flex items-center gap-2 text-lg font-semibold">
+            {{ list.name }}
+            <Badge :value="list.mergeRequests.length" severity="secondary" />
+          </h2>
+          <p class="text-sm font-normal text-surface-500">
+            {{ describeConditions(config?.lists[index]?.conditions ?? []) }}
+          </p>
+        </div>
+        <Button
+          icon="oi oi-pencil"
+          severity="secondary"
+          text
+          aria-label="Edit list"
+          :disabled="!config"
+          @click="edit"
+        />
+      </div>
     </template>
     <template #empty>No merge requests.</template>
     <Column header="Title">

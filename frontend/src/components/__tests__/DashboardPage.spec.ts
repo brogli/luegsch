@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import OpenVue from 'openvue/config'
-import type { Dashboard, MergeRequest, RepoStatus } from '@/api/generated/api'
+import type { Config, Dashboard, MergeRequest, RepoStatus } from '@/api/generated/api'
 import DashboardPage from '../DashboardPage.vue'
 
 const mr: MergeRequest = {
@@ -26,18 +26,36 @@ const dashboard = (overrides: Partial<Dashboard> = {}): Dashboard => ({
   ...overrides,
 })
 
-const mountWith = async (body: Dashboard) => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => Response.json(body)),
+const config: Config = {
+  username: '',
+  pollingIntervalSeconds: 60,
+  repos: ['group/app'],
+  lists: [{ name: 'To review', conditions: [{ fact: 'reviewer', user: 'me', negated: false }] }],
+}
+
+const mountWith = async (body: Dashboard, putResponse: Response = Response.json(config)) => {
+  const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+    async (url, init) =>
+      init?.method === 'PUT' ? putResponse : Response.json(url.includes('config') ? config : body),
   )
+  vi.stubGlobal('fetch', fetchMock)
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = mount(DashboardPage, {
     global: { plugins: [OpenVue, [VueQueryPlugin, { queryClient }]] },
   })
   await flushPromises()
-  return wrapper
+  return Object.assign(wrapper, { fetchMock })
 }
+
+const click = (w: Awaited<ReturnType<typeof mountWith>>, label: string) =>
+  w
+    .findAll('button')
+    .find((b) => b.text() === label)!
+    .trigger('click')
+const putBody = (w: Awaited<ReturnType<typeof mountWith>>) =>
+  JSON.parse(
+    w.fetchMock.mock.calls.find(([, i]) => i?.method === 'PUT')![1]!.body as string,
+  ) as Config
 
 describe('DashboardPage', () => {
   afterEach(() => vi.unstubAllGlobals())
@@ -96,5 +114,69 @@ describe('DashboardPage', () => {
     expect((await mountWith(dashboard({ repos }))).text()).toContain(
       'Polling group/lib failed: 404 Not Found',
     )
+  })
+
+  it('writes the conditions out under the list name (MR-14)', async () => {
+    expect((await mountWith(dashboard())).text()).toContain('Reviewer is me')
+  })
+
+  it('edits a list in place and saves it (MR-15)', async () => {
+    const wrapper = await mountWith(dashboard())
+    await wrapper.find('[aria-label="Edit list"]').trigger('click')
+    await wrapper.find('[aria-label="List name"]').setValue('Mine')
+    await click(wrapper, 'Save')
+    await flushPromises()
+    expect(putBody(wrapper).lists).toEqual([{ ...config.lists[0], name: 'Mine' }])
+    expect(wrapper.find('[aria-label="List name"]').exists()).toBe(false)
+  })
+
+  it('discards edits on cancel (MR-15)', async () => {
+    const wrapper = await mountWith(dashboard())
+    await wrapper.find('[aria-label="Edit list"]').trigger('click')
+    await wrapper.find('[aria-label="List name"]').setValue('Mine')
+    await click(wrapper, 'Cancel')
+    expect(wrapper.text()).toContain('To review')
+    expect(wrapper.fetchMock.mock.calls.some(([, i]) => i?.method === 'PUT')).toBe(false)
+  })
+
+  it('stays in edit mode and shows the problem on 400 (MR-15)', async () => {
+    const wrapper = await mountWith(
+      dashboard(),
+      Response.json(
+        { title: 'Bad Request', status: 400, detail: 'list name is empty' },
+        { status: 400, headers: { 'Content-Type': 'application/problem+json' } },
+      ),
+    )
+    await wrapper.find('[aria-label="Edit list"]').trigger('click')
+    await click(wrapper, 'Save')
+    await flushPromises()
+    expect(wrapper.text()).toContain('list name is empty')
+    expect(wrapper.find('[aria-label="List name"]').exists()).toBe(true)
+  })
+
+  it('removes a list in edit mode (MR-16)', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const wrapper = await mountWith(dashboard())
+    await wrapper.find('[aria-label="Edit list"]').trigger('click')
+    await click(wrapper, 'Remove')
+    await flushPromises()
+    expect(putBody(wrapper).lists).toEqual([])
+  })
+
+  it('adds a new list in edit mode, persisted only on save (MR-16)', async () => {
+    const wrapper = await mountWith(dashboard())
+    await click(wrapper, 'Add list')
+    await wrapper.find('[aria-label="List name"]').setValue('New')
+    await click(wrapper, 'Save')
+    await flushPromises()
+    expect(putBody(wrapper).lists.map((l) => l.name)).toEqual(['To review', 'New'])
+  })
+
+  it('drops a new list on cancel (MR-16)', async () => {
+    const wrapper = await mountWith(dashboard())
+    await click(wrapper, 'Add list')
+    await click(wrapper, 'Cancel')
+    expect(wrapper.find('[aria-label="List name"]').exists()).toBe(false)
+    expect(wrapper.fetchMock.mock.calls.some(([, i]) => i?.method === 'PUT')).toBe(false)
   })
 })

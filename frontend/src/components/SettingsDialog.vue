@@ -7,11 +7,10 @@ import InputNumber from 'openvue/inputnumber'
 import InputText from 'openvue/inputtext'
 import Message from 'openvue/message'
 import { useGetConfig, usePutConfig, type Config } from '@/api/generated/api'
-import ConditionEditor from './ConditionEditor.vue'
 
 const visible = defineModel<boolean>('visible', { required: true })
 
-// MR-13 settings and MR-10 lists share one draft; saving PUTs the whole config.
+// MR-13: saving PUTs the whole config.
 const { data } = useGetConfig({ query: { enabled: visible } })
 const draft = ref<Config>()
 const newRepo = ref('')
@@ -78,40 +77,6 @@ const save = () => draft.value && mutate({ data: draft.value })
           Username (empty = glab user)
           <InputText v-model="draft.username" />
         </label>
-      </section>
-
-      <section class="flex flex-col gap-4">
-        <h3 class="font-semibold">Lists</h3>
-        <div
-          v-for="(list, i) in draft.lists"
-          :key="i"
-          data-test="list"
-          class="flex flex-col gap-2 rounded border border-surface-200 p-3 dark:border-surface-700"
-        >
-          <div class="flex gap-2">
-            <InputText
-              v-model="list.name"
-              placeholder="List name"
-              aria-label="List name"
-              class="grow"
-            />
-            <Button
-              icon="oi oi-trash"
-              severity="secondary"
-              text
-              aria-label="Remove list"
-              @click="draft.lists.splice(i, 1)"
-            />
-          </div>
-          <ConditionEditor v-model="list.conditions" />
-        </div>
-        <Button
-          label="Add list"
-          icon="oi oi-plus"
-          severity="secondary"
-          class="self-start"
-          @click="draft.lists.push({ name: '', conditions: [] })"
-        />
       </section>
 
       <Button type="submit" label="Save" :loading="isPending" class="self-end" />
