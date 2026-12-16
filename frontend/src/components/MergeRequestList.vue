@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref, toRaw } from 'vue'
+import { computed, ref, toRaw } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQueryClient } from '@tanstack/vue-query'
 import Badge from 'openvue/badge'
 import Button from 'openvue/button'
 import InputText from 'openvue/inputtext'
 import ProgressSpinner from 'openvue/progressspinner'
+import Panel from 'openvue/panel'
 import Message from 'openvue/message'
 import Column from 'openvue/column'
 import DataTable, { type DataTableRowClickEvent } from 'openvue/datatable'
@@ -40,6 +41,7 @@ const { mutate, error, isPending, reset } = usePutConfig({
 
 // MR-18
 const folded = ref(false)
+const foldLabel = computed(() => t(folded.value ? 'list.unfold' : 'list.fold'))
 
 const edit = () => (draft.value = structuredClone(toRaw(config.value!.lists[props.index])))
 const stop = () => {
@@ -72,16 +74,19 @@ const open = (e: DataTableRowClickEvent<MergeRequest>) =>
 </script>
 
 <template>
-  <!-- rows arrive sorted (MR-5); no sortable columns -->
-  <DataTable
-    :value="list.mergeRequests"
-    data-key="webUrl"
-    row-hover
-    :class="{ '[&_.p-datatable-table-container]:hidden': folded }"
-    @row-click="open"
+  <Panel
+    v-model:collapsed="folded"
+    toggleable
+    :toggle-button-props="{
+      ariaLabel: foldLabel,
+      severity: 'secondary',
+      text: true,
+      rounded: true,
+    }"
+    :pt="{ contentWrapper: { class: 'min-w-0' }, content: { class: '!p-0' } }"
   >
     <template #header>
-      <div v-if="draft" class="flex flex-col gap-2">
+      <div v-if="draft" class="flex flex-1 flex-col gap-2">
         <Message v-if="error" severity="error">{{ error.detail ?? error.title }}</Message>
         <InputText
           v-model="draft.name"
@@ -101,15 +106,7 @@ const open = (e: DataTableRowClickEvent<MergeRequest>) =>
           />
         </div>
       </div>
-      <div v-else class="flex items-start gap-2">
-        <Button
-          :icon="folded ? 'oi oi-chevron-right' : 'oi oi-chevron-down'"
-          severity="secondary"
-          text
-          :aria-label="folded ? t('list.unfold') : t('list.fold')"
-          :aria-expanded="!folded"
-          @click="folded = !folded"
-        />
+      <div v-else class="flex flex-1 items-start gap-2">
         <div>
           <h2 class="flex items-center gap-2 text-lg font-semibold">
             {{ list.name }}
@@ -130,39 +127,42 @@ const open = (e: DataTableRowClickEvent<MergeRequest>) =>
         />
       </div>
     </template>
-    <template #empty>{{ t('list.empty') }}</template>
-    <Column :header="t('columns.title')">
-      <template #body="{ data }">
-        <a :href="data.webUrl" target="_blank" rel="noopener" class="hover:underline" @click.stop>
-          {{ data.title }}
-        </a>
-        <Tag v-if="data.draft" :value="t('list.draft')" severity="secondary" class="ml-2" />
-      </template>
-    </Column>
-    <Column field="repo" :header="t('columns.repo')" />
-    <Column field="author" :header="t('columns.author')" />
-    <Column :header="t('columns.reviewers')">
-      <template #body="{ data }">{{ data.reviewers.join(', ') }}</template>
-    </Column>
-    <Column field="approvals" :header="t('columns.approvals')" />
-    <Column field="unresolvedThreads" :header="t('columns.unresolvedThreads')" />
-    <Column :header="t('columns.pipeline')">
-      <template #body="{ data }">
-        <Tag
-          v-if="data.pipelineStatus"
-          :value="
-            te(`pipeline.${data.pipelineStatus}`)
-              ? t(`pipeline.${data.pipelineStatus}`)
-              : t('pipeline.unknown')
-          "
-          :severity="pipelineSeverity[data.pipelineStatus] ?? 'secondary'"
-        />
-      </template>
-    </Column>
-    <Column :header="t('columns.updated')">
-      <template #body="{ data }">
-        <TimeAgo :time="data.updatedAt" />
-      </template>
-    </Column>
-  </DataTable>
+    <!-- rows arrive sorted (MR-5); no sortable columns -->
+    <DataTable :value="list.mergeRequests" data-key="webUrl" row-hover @row-click="open">
+      <template #empty>{{ t('list.empty') }}</template>
+      <Column :header="t('columns.title')">
+        <template #body="{ data }">
+          <a :href="data.webUrl" target="_blank" rel="noopener" class="hover:underline" @click.stop>
+            {{ data.title }}
+          </a>
+          <Tag v-if="data.draft" :value="t('list.draft')" severity="secondary" class="ml-2" />
+        </template>
+      </Column>
+      <Column field="repo" :header="t('columns.repo')" />
+      <Column field="author" :header="t('columns.author')" />
+      <Column :header="t('columns.reviewers')">
+        <template #body="{ data }">{{ data.reviewers.join(', ') }}</template>
+      </Column>
+      <Column field="approvals" :header="t('columns.approvals')" />
+      <Column field="unresolvedThreads" :header="t('columns.unresolvedThreads')" />
+      <Column :header="t('columns.pipeline')">
+        <template #body="{ data }">
+          <Tag
+            v-if="data.pipelineStatus"
+            :value="
+              te(`pipeline.${data.pipelineStatus}`)
+                ? t(`pipeline.${data.pipelineStatus}`)
+                : t('pipeline.unknown')
+            "
+            :severity="pipelineSeverity[data.pipelineStatus] ?? 'secondary'"
+          />
+        </template>
+      </Column>
+      <Column :header="t('columns.updated')">
+        <template #body="{ data }">
+          <TimeAgo :time="data.updatedAt" />
+        </template>
+      </Column>
+    </DataTable>
+  </Panel>
 </template>

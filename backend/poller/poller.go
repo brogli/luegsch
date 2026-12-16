@@ -23,9 +23,17 @@ const (
 	Discovered Source = "discovered"
 )
 
+type EventKind string
+
+const (
+	Discovering EventKind = "discovering"
+	Polling     EventKind = "polling"
+	Polled      EventKind = "polled"
+)
+
 // Event is the latest thing the poller did (MR-8). Repo is "" for discovery.
 type Event struct {
-	Kind string // "discovering", "polling" or "polled"
+	Kind EventKind
 	Repo string
 	At   time.Time
 }
@@ -84,7 +92,7 @@ func (p *Poller) Run(ctx context.Context) {
 			continue
 		}
 		lastStart = time.Now()
-		p.setEvent("polling", repo)
+		p.setEvent(Polling, repo)
 		mrs, err := p.fetch(ctx, repo)
 		if ctx.Err() != nil {
 			return
@@ -105,7 +113,7 @@ func (p *Poller) discoverEvery(ctx context.Context) {
 }
 
 func (p *Poller) runDiscovery(ctx context.Context) {
-	p.setEvent("discovering", "")
+	p.setEvent(Discovering, "")
 	repos, err := p.discover(ctx)
 	if ctx.Err() != nil {
 		return
@@ -120,10 +128,14 @@ func (p *Poller) runDiscovery(ctx context.Context) {
 	p.poke()
 }
 
-func (p *Poller) setEvent(kind, repo string) {
+func (p *Poller) setEvent(kind EventKind, repo string) {
 	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.setEventLocked(kind, repo)
+}
+
+func (p *Poller) setEventLocked(kind EventKind, repo string) {
 	p.event = &Event{Kind: kind, Repo: repo, At: time.Now()}
-	p.mu.Unlock()
 }
 
 // Reconfigure applies new settings right away (CFG-4). New repos are polled before all others.
@@ -137,9 +149,13 @@ func (p *Poller) Reconfigure(manual []string, interval time.Duration) {
 
 // rebuild recomputes the polled repos; repos that drop out leave the snapshot (DISC-3). Caller holds mu.
 func (p *Poller) rebuild() {
+	manual := make(map[string]bool, len(p.manual))
+	for _, r := range p.manual {
+		manual[r] = true
+	}
 	p.repos = slices.Clone(p.manual)
 	for _, r := range p.discovered {
-		if !slices.Contains(p.repos, r) {
+		if !manual[r] {
 			p.repos = append(p.repos, r)
 		}
 	}
@@ -150,7 +166,7 @@ func (p *Poller) rebuild() {
 			s = &repoState{status: RepoStatus{Name: r}}
 		}
 		s.status.Source = Discovered
-		if slices.Contains(p.manual, r) {
+		if manual[r] {
 			s.status.Source = Manual
 		}
 		state[r] = s
@@ -165,25 +181,24 @@ func (p *Poller) poke() {
 	}
 }
 
-// Status returns the latest event (nil before the first) and the last discovery's error (DISC-4).
-func (p *Poller) Status() (*Event, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.event, p.discoveryErr
+// Snapshot is one consistent view of the poller.
+type Snapshot struct {
+	MRs          []gitlab.MergeRequest
+	Statuses     []RepoStatus // in configured repo order
+	Event        *Event       // latest event, nil before the first
+	DiscoveryErr error        // last discovery's error (DISC-4)
 }
 
-// Snapshot returns all MRs and the statuses in configured repo order.
-func (p *Poller) Snapshot() ([]gitlab.MergeRequest, []RepoStatus) {
+func (p *Poller) Snapshot() Snapshot {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	var mrs []gitlab.MergeRequest
-	statuses := make([]RepoStatus, 0, len(p.repos))
+	snap := Snapshot{Statuses: make([]RepoStatus, 0, len(p.repos)), Event: p.event, DiscoveryErr: p.discoveryErr}
 	for _, r := range p.repos {
 		s := p.state[r]
-		mrs = append(mrs, s.mrs...)
-		statuses = append(statuses, s.status)
+		snap.MRs = append(snap.MRs, s.mrs...)
+		snap.Statuses = append(snap.Statuses, s.status)
 	}
-	return mrs, statuses
+	return snap
 }
 
 // next picks the repo polled longest ago and how long to wait for its slot (POLL-2).
@@ -231,7 +246,7 @@ func (p *Poller) store(repo string, mrs []gitlab.MergeRequest, err error) {
 		return // removed while polling
 	}
 	p.polls++
-	p.event = &Event{Kind: "polled", Repo: repo, At: time.Now()}
+	p.setEventLocked(Polled, repo)
 	s.poll = p.polls
 	s.status.Err = err
 	if err == nil {

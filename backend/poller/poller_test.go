@@ -93,7 +93,7 @@ func TestPOLL6_POLL4_OverrunDelaysNextPoll(t *testing.T) {
 
 		time.Sleep(5 * time.Second)
 		synctest.Wait()
-		if _, st := p.Snapshot(); st[0].Polled() { // POLL-4: returns while a's poll runs
+		if st := p.Snapshot().Statuses; st[0].Polled() { // POLL-4: returns while a's poll runs
 			t.Errorf("a polled before its fetch finished: %+v", st[0])
 		}
 
@@ -119,7 +119,8 @@ func TestERR2_FailureKeepsLastGoodSnapshot(t *testing.T) {
 		defer stop()
 
 		synctest.Wait()
-		mrs, st := p.Snapshot()
+		snap := p.Snapshot()
+		mrs, st := snap.MRs, snap.Statuses
 		firstUpdate := st[0].LastUpdated
 		if len(mrs) != 1 || mrs[0].IID != 1 || st[0].Err != nil || firstUpdate.IsZero() {
 			t.Fatalf("after success: %v %+v", mrs, st)
@@ -127,14 +128,16 @@ func TestERR2_FailureKeepsLastGoodSnapshot(t *testing.T) {
 
 		time.Sleep(10 * time.Second)
 		synctest.Wait()
-		mrs, st = p.Snapshot()
+		snap = p.Snapshot()
+		mrs, st = snap.MRs, snap.Statuses
 		if len(mrs) != 1 || mrs[0].IID != 1 || st[0].Err != boom || !st[0].LastUpdated.Equal(firstUpdate) {
 			t.Fatalf("after failure: %v %+v", mrs, st)
 		}
 
 		time.Sleep(10 * time.Second)
 		synctest.Wait()
-		mrs, st = p.Snapshot()
+		snap = p.Snapshot()
+		mrs, st = snap.MRs, snap.Statuses
 		if len(mrs) != 1 || mrs[0].IID != 3 || st[0].Err != nil {
 			t.Fatalf("after recovery: %v %+v", mrs, st)
 		}
@@ -151,7 +154,8 @@ func TestCFG4_MR7_ReconfigurePollsNewReposFirst(t *testing.T) {
 		p.Reconfigure([]string{"b", "c"}, 40*time.Second)
 		synctest.Wait()
 
-		mrs, st := p.Snapshot()
+		snap := p.Snapshot()
+		mrs, st := snap.MRs, snap.Statuses
 		if len(st) != 2 || st[0].Name != "b" || st[1].Name != "c" || !st[1].Polled() {
 			t.Errorf("statuses = %+v", st)
 		}
@@ -193,7 +197,7 @@ func TestDISC1_DISC2_DISC3_DiscoveredReposPolledAndDropped(t *testing.T) {
 		defer stop()
 
 		synctest.Wait()
-		_, st := p.Snapshot()
+		st := p.Snapshot().Statuses
 		if len(st) != 2 || st[0].Source != Manual || st[1].Name != "d1" || st[1].Source != Discovered {
 			t.Fatalf("statuses = %+v", st) // manual wins for m
 		}
@@ -201,7 +205,8 @@ func TestDISC1_DISC2_DISC3_DiscoveredReposPolledAndDropped(t *testing.T) {
 
 		time.Sleep(discoveryInterval)
 		synctest.Wait()
-		mrs, st := p.Snapshot()
+		snap := p.Snapshot()
+		mrs, st := snap.MRs, snap.Statuses
 		if len(st) != 2 || st[1].Name != "d2" {
 			t.Errorf("statuses = %+v", st)
 		}
@@ -229,14 +234,14 @@ func TestDISC4_FailureKeepsLastDiscoveredAndReportsError_MR8(t *testing.T) {
 		defer stop()
 
 		synctest.Wait()
-		if ev, err := p.Status(); err != nil || ev.Kind != "polled" || ev.Repo != "d" {
-			t.Errorf("status = %+v, %v", ev, err)
+		if snap := p.Snapshot(); snap.DiscoveryErr != nil || snap.Event.Kind != Polled || snap.Event.Repo != "d" {
+			t.Errorf("status = %+v, %v", snap.Event, snap.DiscoveryErr)
 		}
 		time.Sleep(discoveryInterval)
 		synctest.Wait()
-		_, st := p.Snapshot()
-		if _, err := p.Status(); err != boom || len(st) != 1 || st[0].Name != "d" {
-			t.Errorf("err = %v, statuses = %+v", err, st)
+		snap := p.Snapshot()
+		if st := snap.Statuses; snap.DiscoveryErr != boom || len(st) != 1 || st[0].Name != "d" {
+			t.Errorf("err = %v, statuses = %+v", snap.DiscoveryErr, snap.Statuses)
 		}
 	})
 }

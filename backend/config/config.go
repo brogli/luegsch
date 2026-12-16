@@ -29,7 +29,7 @@ const (
 func ParseRepoURL(raw string) (host, path string, err error) {
 	u, perr := url.Parse(raw)
 	if perr != nil {
-		u = &url.URL{}
+		return "", "", fmt.Errorf("repo %q must be a GitLab URL like https://gitlab.com/group/project", raw)
 	}
 	path = strings.Trim(u.Path, "/")
 	switch {
@@ -125,7 +125,7 @@ func (c Config) Validate() error {
 	for _, r := range c.Repos {
 		_, path, err := ParseRepoURL(r)
 		if err != nil {
-			add("%w", err)
+			errs = append(errs, err)
 		}
 		if seen[path] {
 			add("repo %q is listed twice", r)

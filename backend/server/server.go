@@ -15,7 +15,6 @@ import (
 	"github.com/ogen-go/ogen/ogenerrors"
 
 	"luegsch/config"
-	"luegsch/gitlab"
 	"luegsch/lists"
 	"luegsch/oas"
 	"luegsch/poller"
@@ -29,8 +28,7 @@ const (
 )
 
 type Poller interface {
-	Snapshot() ([]gitlab.MergeRequest, []poller.RepoStatus)
-	Status() (*poller.Event, error)
+	Snapshot() poller.Snapshot
 	Reconfigure(repos []string, interval time.Duration)
 }
 
@@ -49,6 +47,7 @@ type Server struct {
 	mu       sync.Mutex
 	cfg      config.Config
 	glabUser string
+	glabHost string // "": unknown
 	glabErr  error
 }
 
@@ -85,27 +84,25 @@ func Handler(s *Server, port int, static http.Handler) (http.Handler, error) {
 }
 
 func (s *Server) GetDashboard(ctx context.Context) (*oas.Dashboard, error) {
-	mrs, statuses := s.poller.Snapshot()
+	snap := s.poller.Snapshot()
 	cfg := s.config()
-	_, glabErr := s.glab()
-	me, _ := s.Me()
-	event, discoveryErr := s.poller.Status()
+	me, glabErr := s.meAndGlabErr()
 
 	d := &oas.Dashboard{Version: s.ver, GlabError: oas.NilString{Null: true}, DiscoveryError: oas.NilString{Null: true}, Status: oas.NilStatusEvent{Null: true}}
 	if glabErr != nil {
 		d.GlabError = oas.NewNilString(glabErr.Error())
 	}
-	if discoveryErr != nil {
-		d.DiscoveryError = oas.NewNilString(discoveryErr.Error())
+	if snap.DiscoveryErr != nil {
+		d.DiscoveryError = oas.NewNilString(snap.DiscoveryErr.Error())
 	}
-	if event != nil {
-		d.Status = oas.NewNilStatusEvent(statusEvent(*event))
+	if snap.Event != nil {
+		d.Status = oas.NewNilStatusEvent(statusEvent(*snap.Event))
 	}
-	for _, st := range statuses {
+	for _, st := range snap.Statuses {
 		d.Repos = append(d.Repos, repoStatus(st))
 	}
 	for _, l := range cfg.Lists {
-		d.Lists = append(d.Lists, oas.ListResult{Name: l.Name, MergeRequests: mergeRequests(lists.Evaluate(l, mrs, me))})
+		d.Lists = append(d.Lists, oas.ListResult{Name: l.Name, MergeRequests: mergeRequests(lists.Evaluate(l, snap.MRs, me))})
 	}
 	return d, nil
 }
@@ -122,7 +119,7 @@ func (s *Server) PutConfig(ctx context.Context, req *oas.Config) (*oas.Config, e
 	if err := cfg.Validate(); err != nil {
 		return nil, invalidError{err}
 	}
-	if err := s.checkHost(ctx, cfg.Repos); err != nil {
+	if err := s.checkHost(cfg.Repos); err != nil {
 		return nil, err
 	}
 	if err := config.Save(s.path, cfg); err != nil {
@@ -134,18 +131,15 @@ func (s *Server) PutConfig(ctx context.Context, req *oas.Config) (*oas.Config, e
 	return &c, nil
 }
 
-// checkHost rejects repos outside glab's default host (ARCH-7, MR-17).
-func (s *Server) checkHost(ctx context.Context, repos []string) error {
-	if len(repos) == 0 {
+// checkHost rejects repos outside glab's default host (ARCH-7, MR-17). Caller holds mu.
+// Skipped while the host is unknown (glab failing); the error banner covers that (ERR-1).
+func (s *Server) checkHost(repos []string) error {
+	if s.glabHost == "" {
 		return nil
 	}
-	want, err := s.cli.Host(ctx)
-	if err != nil {
-		return err
-	}
 	for _, r := range repos {
-		if host, _, _ := config.ParseRepoURL(r); host != want {
-			return invalidError{fmt.Errorf("repo %q is not on glab's host %s", r, want)}
+		if host, _, _ := config.ParseRepoURL(r); host != s.glabHost {
+			return invalidError{fmt.Errorf("repo %q is not on glab's host %s", r, s.glabHost)}
 		}
 	}
 	return nil
@@ -185,11 +179,21 @@ func (s *Server) Me() (string, error) {
 	return s.glabUser, s.glabErr
 }
 
+// meAndGlabErr returns "me" and glab's last check error in one read.
+func (s *Server) meAndGlabErr() (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cfg.Username != "" {
+		return s.cfg.Username, s.glabErr
+	}
+	return s.glabUser, s.glabErr
+}
+
 // Run rechecks glab's authenticated user until ctx ends. Call CheckGlab first so the user is known before serving.
 func (s *Server) Run(ctx context.Context) {
 	for {
 		delay := glabOKInterval
-		if _, err := s.glab(); err != nil {
+		if _, err := s.meAndGlabErr(); err != nil {
 			delay = glabRetryInterval
 		}
 		select {
@@ -201,24 +205,24 @@ func (s *Server) Run(ctx context.Context) {
 	}
 }
 
-// CheckGlab refreshes the cached user and error. A failed check keeps the last known user.
+// CheckGlab refreshes the cached user, host and error. A failed check keeps the last known user and host.
 func (s *Server) CheckGlab(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	user, err := s.cli.User(ctx)
+	var host string
+	if err == nil {
+		host, _ = s.cli.Host(ctx) // on failure the host stays unknown
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err == nil {
 		s.glabUser = user
+		if host != "" {
+			s.glabHost = host
+		}
 	}
 	s.glabErr = err
-}
-
-// glab returns the cached result of the last check.
-func (s *Server) glab() (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.glabUser, s.glabErr
 }
 
 func problem(code int) oas.Problem {

@@ -108,8 +108,8 @@ func (r reviewers) usernames() []string {
 	return names
 }
 
-// requestedChanges returns reviewers whose current review requests changes.
-func (r reviewers) requestedChanges() []string {
+// requestingChanges returns the reviewers whose current review requests changes.
+func (r reviewers) requestingChanges() []string {
 	var names []string
 	for _, n := range r.Nodes {
 		if n.MergeRequestInteraction.ReviewState == "REQUESTED_CHANGES" {

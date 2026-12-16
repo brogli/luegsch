@@ -20,6 +20,11 @@ const adding = ref(false)
 const repos = computed(() => data.value?.repos ?? [])
 // The config owns list identity; rows are only valid while the dashboard has the same lists.
 const inSync = computed(() => data.value?.lists.length === config.value?.lists.length)
+const statusText = computed(() => {
+  const status = data.value?.status
+  if (!status) return t('dashboard.idle')
+  return t(`dashboard.${status.kind}`, { repo: status.repo })
+})
 const allReposPolled = computed(() => repos.value.every((r) => r.lastUpdated || r.error))
 </script>
 
@@ -48,17 +53,23 @@ const allReposPolled = computed(() => repos.value.every((r) => r.lastUpdated || 
           @click="$emit('openSettings')"
         />
       </Message>
-      <Panel v-else toggleable collapsed class="text-sm">
+      <Panel
+        v-else
+        toggleable
+        collapsed
+        class="text-sm"
+        :toggle-button-props="{
+          ariaLabel: t('dashboard.toggleRepos'),
+          severity: 'secondary',
+          text: true,
+          rounded: true,
+        }"
+      >
         <template #header>
-          <span v-if="data.status?.kind === 'discovering'">{{ t('dashboard.discovering') }}</span>
-          <span v-else-if="data.status?.kind === 'polling'">
-            {{ t('dashboard.polling', { repo: data.status.repo }) }}
+          <span>
+            {{ statusText }}
+            <TimeAgo v-if="data.status?.kind === 'polled'" :time="data.status.at" />
           </span>
-          <span v-else-if="data.status">
-            {{ t('dashboard.polled', { repo: data.status.repo }) }}
-            <TimeAgo :time="data.status.at" />
-          </span>
-          <span v-else>{{ t('dashboard.idle') }}</span>
         </template>
         <ul class="flex flex-col gap-1">
           <li v-for="repo in repos" :key="repo.name">
@@ -93,5 +104,8 @@ const allReposPolled = computed(() => repos.value.every((r) => r.lastUpdated || 
         @click="adding = true"
       />
     </template>
+    <footer v-if="data" class="text-sm text-surface-500">
+      {{ t('dashboard.version', { version: data.version }) }}
+    </footer>
   </div>
 </template>

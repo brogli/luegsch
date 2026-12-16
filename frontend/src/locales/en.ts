@@ -14,6 +14,7 @@ export default {
     idle: 'No repo polled yet',
     manual: 'manually added',
     discovered: 'discovered',
+    toggleRepos: 'Toggle repo list',
     version: 'Version {version}',
     addList: 'Add list',
   },

@@ -50,6 +50,7 @@ const mountWith = async (
   vi.stubGlobal('fetch', fetchMock)
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = mount(DashboardPage, {
+    attachTo: document.body,
     global: { plugins: [OpenVue, [VueQueryPlugin, { queryClient }]] },
   })
   await flushPromises()
@@ -67,7 +68,10 @@ const putBody = (w: Awaited<ReturnType<typeof mountWith>>) =>
   ) as Config
 
 describe('DashboardPage', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    document.body.innerHTML = ''
+  })
 
   it('shows each list with its name, MR count and row fields (MR-1, MR-3, MR-4)', async () => {
     const text = (await mountWith(dashboard())).text()
@@ -97,7 +101,7 @@ describe('DashboardPage', () => {
     ]
     const loading = await mountWith(dashboard({ repos }))
     expect(loading.find('[aria-label="Loading"]').exists()).toBe(true)
-    expect(loading.find('.p-datatable-loading-icon').exists()).toBe(false)
+    expect(loading.findAll('[aria-label="Loading"]')).toHaveLength(1)
     expect(loading.text()).toContain('Fix login')
     repos[1] = { ...repos[1]!, error: 'boom' }
     expect((await mountWith(dashboard({ repos }))).find('[aria-label="Loading"]').exists()).toBe(
@@ -118,7 +122,7 @@ describe('DashboardPage', () => {
     )
     expect(wrapper.text()).toContain('Polled group/app')
     expect(wrapper.find(`time[datetime="${at}"]`).exists()).toBe(true)
-    await wrapper.find('.p-panel-header button').trigger('click')
+    await wrapper.find('[aria-label="Toggle repo list"]').trigger('click')
     expect(wrapper.text()).toContain('group/app (manually added)')
     expect(wrapper.text()).toContain('group/lib (discovered): not polled yet')
   })
@@ -141,11 +145,19 @@ describe('DashboardPage', () => {
 
   it('folds a list but keeps its header (MR-18)', async () => {
     const wrapper = await mountWith(dashboard())
-    const table = wrapper.find('.p-datatable')
-    expect(table.classes()).not.toContain('[&_.p-datatable-table-container]:hidden')
-    await wrapper.find('[aria-label="Fold list"]').trigger('click')
-    expect(table.classes()).toContain('[&_.p-datatable-table-container]:hidden')
+    const toggle = () => wrapper.find('[aria-label="Fold list"], [aria-label="Unfold list"]')
+    expect(toggle().attributes('aria-expanded')).toBe('true')
+    await toggle().trigger('click')
+    expect(toggle().attributes('aria-label')).toBe('Unfold list')
+    expect(toggle().attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('tbody tr').isVisible()).toBe(false)
     expect(wrapper.text()).toContain('To review')
+    await toggle().trigger('click')
+    expect(wrapper.find('tbody tr').isVisible()).toBe(true)
+  })
+
+  it('shows the version in the footer (VER-3)', async () => {
+    expect((await mountWith(dashboard())).text()).toContain('Version 1.2.3-abc')
   })
 
   it('shows a banner for a glab error (ERR-1)', async () => {

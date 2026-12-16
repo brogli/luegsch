@@ -23,10 +23,6 @@ type fakePoller struct {
 	repos []string
 }
 
-func (f *fakePoller) Status() (*poller.Event, error) {
-	return &poller.Event{Kind: "polled", Repo: "g/p", At: time.Now()}, errors.New("discovery boom")
-}
-
 type fakeGlab struct {
 	user    string
 	userErr error
@@ -36,8 +32,13 @@ type fakeGlab struct {
 func (f fakeGlab) User(context.Context) (string, error) { return f.user, f.userErr }
 func (f fakeGlab) Host(context.Context) (string, error) { return f.host, nil }
 
-func (f *fakePoller) Snapshot() ([]gitlab.MergeRequest, []poller.RepoStatus) {
-	return f.mrs, []poller.RepoStatus{{Name: "g/p", Source: poller.Discovered, LastUpdated: time.Now()}}
+func (f *fakePoller) Snapshot() poller.Snapshot {
+	return poller.Snapshot{
+		MRs:          f.mrs,
+		Statuses:     []poller.RepoStatus{{Name: "g/p", Source: poller.Discovered, LastUpdated: time.Now()}},
+		Event:        &poller.Event{Kind: poller.Polled, Repo: "g/p", At: time.Now()},
+		DiscoveryErr: errors.New("discovery boom"),
+	}
 }
 
 func (f *fakePoller) Reconfigure(repos []string, _ time.Duration) { f.repos = repos }

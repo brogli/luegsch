@@ -88,7 +88,7 @@ func (c Client) mergeRequest(ctx context.Context, repo string, n mrNode) (MergeR
 		Author:             n.Author.Username,
 		Reviewers:          n.Reviewers.usernames(),
 		ApprovedBy:         n.ApprovedBy.usernames(),
-		RequestedChangesBy: n.Reviewers.requestedChanges(),
+		RequestedChangesBy: n.Reviewers.requestingChanges(),
 		Mergeable:          n.DetailedMergeStatus == "MERGEABLE",
 		PipelineStatus:     strings.ToLower(n.HeadPipeline.Status), // GraphQL enum is uppercase
 		UpdatedAt:          n.UpdatedAt,
