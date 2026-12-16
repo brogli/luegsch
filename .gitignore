@@ -6,3 +6,4 @@ frontend/src/api/generated/
 backend/oas/
 backend/web/dist/*
 !backend/web/dist/.gitkeep
+.direnv/

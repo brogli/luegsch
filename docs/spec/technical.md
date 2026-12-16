@@ -8,6 +8,7 @@ For frontend and project-wide scaffolding, take inspiration from https://github.
 - TECH-2: `renovate.json5` configures Renovate.
 - TECH-3: treefmt does repo-wide linting and formatting.
 - TECH-4: The frontend lives in `frontend/`, the backend in `backend/`.
+- TECH-6: A direnv `.envrc` in the repo root loads the dev shell.
 
 ## Frontend
 
