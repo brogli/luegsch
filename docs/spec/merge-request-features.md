@@ -1,20 +1,20 @@
 # Merge Request Features
 
-## Page
+## Dashboard
 
-- MR-1: The page shows the MR lists stacked vertically, in config order. Each list is a table with the list's name and MR count in its header.
-- MR-2: A list shows the open MRs of the configured repos that match all of its conditions.
+- MR-1: The dashboard shows the MR lists stacked vertically, in config order. Each list is a table with the list's name and MR count in its header.
+- MR-2: A list shows the open MRs of the polled repos that match all of its conditions.
 - MR-3: Each row shows: title, repo, author, reviewers, approval count, unresolved thread count, pipeline status, last-updated time.
 - MR-4: A draft MR is marked with a "draft" badge. Drafts are not filtered out unless a list says so.
 - MR-5: Rows are sorted by last-updated time, newest first. There are no sort controls.
 - MR-6: Clicking a row opens the MR in GitLab.
-- MR-7: A list shows a loading state until every configured repo has been polled once, whether the poll succeeded or failed.
-- MR-8: The page shows when each repo was last updated.
-- MR-9: If no repo is configured, the page prompts the user to add one.
+- MR-7: A list shows a loading state until every polled repo has been polled once, whether the poll succeeded or failed.
+- MR-8: The dashboard shows when each repo was last updated.
+- MR-9: If no repo is manually added or discovered, the dashboard prompts the user to add one.
 
 ## Managing lists
 
-- MR-10: Lists can be added, edited (name and conditions) and removed on the page. Their order cannot be changed in the GUI.
+- MR-10: Lists can be added, edited (name and conditions) and removed on the dashboard. Their order cannot be changed in the GUI.
 - MR-11: Conditions are built by clicking, not by typing a query.
 - MR-12: The app comes with the default lists below.
 - MR-14: Under each list's name, its conditions are written out in words, e.g. "Reviewer is me AND approved by not me".
@@ -23,7 +23,8 @@
 
 ## Settings
 
-- MR-13: A settings dialog edits the repos, the polling interval and the username. It does not edit lists.
+- MR-13: A settings dialog edits the manually added repos, the polling interval and the username. It does not edit lists.
+- MR-17: A repo is added by pasting its GitLab URL. Any URL inside the repo works, e.g. an MR link. A URL on a host other than glab's default host is rejected.
 
 ## Conditions
 

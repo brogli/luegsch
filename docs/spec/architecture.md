@@ -3,7 +3,7 @@
 - ARCH-1: A single Go binary runs locally, serves the frontend and reads GitLab by shelling out to the host's `glab` CLI. Each call uses REST or GraphQL, whichever fits it better.
 - ARCH-2: The server binds `127.0.0.1` only, on the configured port. On start it prints its URL. It does not open a browser.
 - ARCH-3: The app never writes to GitLab.
-- ARCH-4: The backend keeps an in-memory snapshot of all open MRs of the configured repos, with the data the facts and the row need (see [merge-request-features.md](merge-request-features.md)). Nothing is persisted between runs.
+- ARCH-4: The backend keeps an in-memory snapshot of all open MRs of the polled repos, with the data the facts and the row need (see [merge-request-features.md](merge-request-features.md)). Nothing is persisted between runs.
 - ARCH-5: MR lists are evaluated locally against the snapshot. A list causes no GitLab calls of its own.
 - ARCH-6: "me" is the configured username. If it is empty, "me" is glab's authenticated user.
 - ARCH-7: All repos live on glab's default host.
@@ -16,11 +16,18 @@
 
 ## Polling
 
-- POLL-1: Each configured repo is polled once per polling interval.
+- POLL-1: Each polled repo is fetched once per polling interval.
 - POLL-2: Repos are polled one at a time, spread evenly over the interval. Example: 6 repos at 60 s means one poll every 10 s.
 - POLL-4: Polling never blocks serving the frontend.
 - POLL-5: On start, every repo is polled once right away, still one at a time.
 - POLL-6: Polls never overlap. If a poll runs past its slot, the next repo starts when it finishes.
+
+## Discovery
+
+- DISC-1: Discovery finds the repos holding an open MR that "me" authored, is assigned to or reviews.
+- DISC-2: Discovery only decides which repos are polled; it fetches no MR data. It runs on start, before the first polls, and then every 10 minutes.
+- DISC-3: The polled repos are the manually added repos plus the discovered ones. A repo in neither stops being polled and leaves the snapshot.
+- DISC-4: If discovery fails, the UI shows a banner naming the error. The last discovered repos are kept.
 
 ## Frontend refresh
 
