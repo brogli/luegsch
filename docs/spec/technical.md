@@ -24,8 +24,11 @@ For frontend and project-wide scaffolding, take inspiration from https://github.
 - VueUse
 - Orval
 - Vue Query (TanStack Query)
+- vue-i18n
 
 Not used: Vue Router, Pinia, Playwright, Stylelint.
+
+- TECH-7: All UI text comes from vue-i18n messages, including the names of facts and other enum values. Raw identifiers are never shown. English is the only language for now.
 
 ## Backend
 

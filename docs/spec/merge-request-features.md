@@ -39,19 +39,19 @@
 | `approved_by`         | U         | U has approved the MR.                                                                    |
 | `approvals_at_least`  | N         | The MR has at least N approvals.                                                          |
 | `has_unresolved_thread` | none    | At least one thread is unresolved.                                                        |
-| `awaiting_reply`      | U         | An unresolved thread exists in which U has commented and whose last comment is not by U.  |
+| `awaiting_reply_from` | U         | An unresolved thread exists in which U has commented and whose last comment is not by U.  |
 | `draft`               | none      | The MR is a draft.                                                                        |
 
 Examples:
 
 - MRs where alice is reviewer and that have 2 approvals: `reviewer alice` AND `approvals_at_least 2`
 - MRs opened by alice where nobody is reviewer: `author alice` AND NOT `reviewer anybody`
-- MRs where alice commented and got a reply: `awaiting_reply alice`
+- MRs where alice commented and got a reply: `awaiting_reply_from alice`
 
 ## Default lists
 
 | Name                     | Conditions                                     |
 | ------------------------ | ---------------------------------------------- |
 | To review                | `reviewer me` AND NOT `approved_by me`         |
-| Awaiting my reply        | `awaiting_reply me`                            |
+| Awaiting my reply        | `awaiting_reply_from me`                       |
 | My MRs with open threads | `author me` AND `has_unresolved_thread`        |
