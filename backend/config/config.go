@@ -61,7 +61,7 @@ func Load(path string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	var c Config
+	c := Default() // keys absent from the file keep their defaults
 	if err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&c); err != nil {
 		var de *toml.DecodeError
 		if errors.As(err, &de) {

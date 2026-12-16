@@ -20,7 +20,7 @@ import (
 	"luegsch/poller"
 )
 
-// glabCheckInterval limits how often glab is asked for the authenticated user,
+// glabCheckInterval is how often Run asks glab for the authenticated user,
 // so a fixed glab clears the error banner without a restart (ERR-1).
 const glabCheckInterval = 15 * time.Second
 
@@ -37,10 +37,9 @@ type Server struct {
 	mu  sync.Mutex
 	cfg config.Config
 
-	glabMu      sync.Mutex
-	glabUser    string
-	glabErr     error
-	glabChecked time.Time
+	glabMu   sync.Mutex
+	glabUser string
+	glabErr  error
 }
 
 // New serves cfg, which was loaded from path. user returns glab's authenticated user.
@@ -78,7 +77,7 @@ func Handler(s *Server, port int, static http.Handler) (http.Handler, error) {
 func (s *Server) GetDashboard(ctx context.Context) (*oas.Dashboard, error) {
 	mrs, statuses := s.poller.Snapshot()
 	cfg := s.config()
-	me, glabErr := s.glab(ctx)
+	me, glabErr := s.glab()
 	if cfg.Username != "" {
 		me = cfg.Username
 	}
@@ -141,20 +140,38 @@ func (s *Server) config() config.Config {
 	return s.cfg
 }
 
-// glab returns glab's authenticated user and glab's error, re-checked at most every glabCheckInterval.
-// A failed check keeps the last known user.
-func (s *Server) glab(ctx context.Context) (string, error) {
+// Run checks glab's authenticated user now and every glabCheckInterval until ctx ends.
+func (s *Server) Run(ctx context.Context) {
+	s.checkGlab(ctx)
+	t := time.NewTicker(glabCheckInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.checkGlab(ctx)
+		}
+	}
+}
+
+// checkGlab refreshes the cached user and error. A failed check keeps the last known user.
+func (s *Server) checkGlab(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	user, err := s.user(ctx)
 	s.glabMu.Lock()
 	defer s.glabMu.Unlock()
-	if time.Since(s.glabChecked) >= glabCheckInterval {
-		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		defer cancel()
-		user, err := s.user(ctx)
-		if err == nil {
-			s.glabUser = user
-		}
-		s.glabErr, s.glabChecked = err, time.Now()
+	if err == nil {
+		s.glabUser = user
 	}
+	s.glabErr = err
+}
+
+// glab returns the cached result of the last check.
+func (s *Server) glab() (string, error) {
+	s.glabMu.Lock()
+	defer s.glabMu.Unlock()
 	return s.glabUser, s.glabErr
 }
 

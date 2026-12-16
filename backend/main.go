@@ -45,7 +45,8 @@ func run() error {
 		return glab.Fetch(ctx, repo)
 	}
 	p := poller.New(fetch, cfg.Repos, cfg.PollingInterval())
-	handler, err := server.Handler(server.New(configPath, cfg, p, glab.User), cfg.Port, web.Handler())
+	s := server.New(configPath, cfg, p, glab.User)
+	handler, err := server.Handler(s, cfg.Port, web.Handler())
 	if err != nil {
 		return err
 	}
@@ -59,6 +60,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go p.Run(ctx)
+	go s.Run(ctx)
 
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)

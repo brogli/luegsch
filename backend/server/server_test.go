@@ -31,6 +31,7 @@ func (f *fakePoller) Reconfigure(repos []string, _ time.Duration) { f.repos = re
 func newHandler(t *testing.T, path string, cfg config.Config, p Poller, user string, userErr error) http.Handler {
 	t.Helper()
 	s := New(path, cfg, p, func(context.Context) (string, error) { return user, userErr })
+	s.checkGlab(context.Background())
 	h, err := Handler(s, cfg.Port, http.NotFoundHandler())
 	if err != nil {
 		t.Fatal(err)

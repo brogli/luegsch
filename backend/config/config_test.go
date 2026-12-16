@@ -93,3 +93,22 @@ func TestCFG7_Validate(t *testing.T) {
 		})
 	}
 }
+
+func TestCFG3_CFG7_OmittedKeysTakeDefaults(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.toml")
+	os.WriteFile(p, []byte("port = 9000\n"), 0o644)
+	got, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Default()
+	want.Port = 9000
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v want %+v", got, want)
+	}
+
+	os.WriteFile(p, []byte("lists = []\n"), 0o644)
+	if got, err = Load(p); err != nil || len(got.Lists) != 0 {
+		t.Errorf("explicit empty lists: %+v, %v", got.Lists, err)
+	}
+}
