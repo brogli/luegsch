@@ -4,9 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
+	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -20,11 +21,36 @@ const (
 	HasUnresolvedThread = "has_unresolved_thread"
 	AwaitingReplyFrom   = "awaiting_reply_from"
 	Draft               = "draft"
+	RequestedChangesBy  = "requested_changes_by"
+	Mergeable           = "mergeable"
+	Mentioned           = "mentioned"
 )
 
-var (
-	repoRe = regexp.MustCompile(`^[^/\s]+(/[^/\s]+)+$`)
-)
+// ParseRepoURL splits a repo URL like https://gitlab.com/group/sub/project into host and path (MR-17).
+func ParseRepoURL(raw string) (host, path string, err error) {
+	u, perr := url.Parse(raw)
+	if perr != nil {
+		return "", "", fmt.Errorf("repo %q must be a GitLab URL like https://gitlab.com/group/project", raw)
+	}
+	path = strings.Trim(u.Path, "/")
+	switch {
+	case (u.Scheme != "http" && u.Scheme != "https") || u.Host == "":
+		return "", "", fmt.Errorf("repo %q must be a GitLab URL like https://gitlab.com/group/project", raw)
+	case !strings.Contains(path, "/") || strings.Contains(path, "/-/") || strings.HasSuffix(path, "/-"):
+		return "", "", fmt.Errorf("repo %q must point to a repo (group/project), not to a page inside it", raw)
+	}
+	return u.Host, path, nil
+}
+
+// RepoPaths returns the manually added repos as group/project.
+// Call after Validate.
+func (c Config) RepoPaths() []string {
+	paths := make([]string, len(c.Repos))
+	for i, r := range c.Repos {
+		_, paths[i], _ = ParseRepoURL(r)
+	}
+	return paths
+}
 
 // Default returns the configuration used when config.toml is missing (CFG-3, MR-12).
 func Default() Config {
@@ -33,17 +59,30 @@ func Default() Config {
 		Port:                   8484,
 		Repos:                  []string{},
 		Lists: []List{
-			{Name: "To review", Conditions: []Condition{
+			{Name: "To review", Groups: []Group{{Conditions: []Condition{
 				{Fact: Reviewer, User: "me"},
 				{Fact: ApprovedBy, User: "me", Negated: true},
+				{Fact: RequestedChangesBy, User: "me", Negated: true},
+				{Fact: Draft, Negated: true},
+			}}}},
+			{Name: "Awaiting my reply", Groups: []Group{
+				{Conditions: []Condition{{Fact: AwaitingReplyFrom, User: "me"}}},
+				{Conditions: []Condition{{Fact: Mentioned, User: "me"}}},
 			}},
-			{Name: "Awaiting my reply", Conditions: []Condition{
-				{Fact: AwaitingReplyFrom, User: "me"},
-			}},
-			{Name: "My MRs with open threads", Conditions: []Condition{
+			{Name: "My MRs with open threads", Groups: []Group{{Conditions: []Condition{
 				{Fact: Author, User: "me"},
 				{Fact: HasUnresolvedThread},
-			}},
+				{Fact: Draft, Negated: true},
+			}}}},
+			{Name: "Ready to merge", Groups: []Group{{Conditions: []Condition{
+				{Fact: Author, User: "me"},
+				{Fact: Mergeable},
+				{Fact: HasUnresolvedThread, Negated: true},
+			}}}},
+			{Name: "My drafts", Groups: []Group{{Conditions: []Condition{
+				{Fact: Author, User: "me"},
+				{Fact: Draft},
+			}}}},
 		},
 	}
 }
@@ -86,21 +125,27 @@ func (c Config) Validate() error {
 	}
 	seen := map[string]bool{}
 	for _, r := range c.Repos {
-		if !repoRe.MatchString(r) {
-			add("repo %q must look like group/project", r)
+		_, path, err := ParseRepoURL(r)
+		if err != nil {
+			errs = append(errs, err)
 		}
-		if seen[r] {
+		if seen[path] {
 			add("repo %q is listed twice", r)
 		}
-		seen[r] = true
+		seen[path] = true
 	}
 	for _, l := range c.Lists {
 		if l.Name == "" {
 			add("a list has an empty name")
 		}
-		for _, cond := range l.Conditions {
-			if err := cond.validate(); err != nil {
-				add("list %q: %w", l.Name, err)
+		if len(l.Groups) == 0 {
+			add("list %q has no condition group", l.Name)
+		}
+		for _, g := range l.Groups {
+			for _, cond := range g.Conditions {
+				if err := cond.validate(); err != nil {
+					add("list %q: %w", l.Name, err)
+				}
 			}
 		}
 	}
@@ -109,7 +154,7 @@ func (c Config) Validate() error {
 
 func (c Condition) validate() error {
 	switch c.Fact {
-	case Author, Reviewer, ApprovedBy, AwaitingReplyFrom:
+	case Author, Reviewer, ApprovedBy, AwaitingReplyFrom, RequestedChangesBy, Mentioned:
 		if c.User == "" || c.Count != 0 {
 			return fmt.Errorf("%s needs a user and no count", c.Fact)
 		}
@@ -117,7 +162,7 @@ func (c Condition) validate() error {
 		if c.User != "" || c.Count < 0 {
 			return fmt.Errorf("%s needs a count >= 0 and no user", c.Fact)
 		}
-	case HasUnresolvedThread, Draft:
+	case HasUnresolvedThread, Draft, Mergeable:
 		if c.User != "" || c.Count != 0 {
 			return fmt.Errorf("%s takes no parameter", c.Fact)
 		}

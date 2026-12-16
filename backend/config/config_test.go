@@ -26,10 +26,10 @@ func TestCFG4_SaveLoadRoundTrip(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "config.toml")
 	c := Default()
 	c.Username = "alice"
-	c.Repos = []string{"grp/sub/proj"}
-	c.Lists = append(c.Lists, List{Name: "x", Conditions: []Condition{
+	c.Repos = []string{"https://gitlab.com/grp/sub/proj"}
+	c.Lists = append(c.Lists, List{Name: "x", Groups: []Group{{Conditions: []Condition{
 		{Fact: ApprovalsAtLeast, Count: 2}, {Fact: Reviewer, User: "anybody", Negated: true},
-	}})
+	}}, {Conditions: []Condition{{Fact: Mentioned, User: "me"}}}}})
 	if err := Save(p, c); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestCFG7_InvalidFileRefusedAndUntouched(t *testing.T) {
 		"syntax":  {"port = ", "config.toml"},
 		"unknown": {"bogus = 1\n", "bogus"},
 		"port":    {"polling_interval_seconds = 1\nport = 0\n", "port"},
-		"fact":    {"polling_interval_seconds = 1\nport = 1\n[[lists]]\nname='a'\n[[lists.conditions]]\nfact='nope'\n", "unknown fact"},
+		"fact":    {"polling_interval_seconds = 1\nport = 1\n[[lists]]\nname='a'\n[[lists.groups]]\n[[lists.groups.conditions]]\nfact='nope'\n", "unknown fact"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -63,25 +63,49 @@ func TestCFG7_InvalidFileRefusedAndUntouched(t *testing.T) {
 	}
 }
 
+func TestMR17_ParseRepoURL(t *testing.T) {
+	host, path, err := ParseRepoURL("https://gitlab.example.com/grp/sub/proj/")
+	if err != nil || host != "gitlab.example.com" || path != "grp/sub/proj" {
+		t.Errorf("got %q %q %v", host, path, err)
+	}
+	c := Default()
+	c.Repos = []string{"http://h/a/b", "https://h/c/d/e"}
+	if got := c.RepoPaths(); !reflect.DeepEqual(got, []string{"a/b", "c/d/e"}) {
+		t.Errorf("RepoPaths = %v", got)
+	}
+}
+
 func TestCFG7_Validate(t *testing.T) {
 	ok := Default()
 	if err := ok.Validate(); err != nil {
 		t.Fatal(err)
 	}
 	mut := map[string]func(*Config){
-		"interval":           func(c *Config) { c.PollingIntervalSeconds = 0 },
-		"port high":          func(c *Config) { c.Port = 65536 },
-		"repo":               func(c *Config) { c.Repos = []string{"proj"} },
-		"dup repo":           func(c *Config) { c.Repos = []string{"a/b", "a/b"} },
-		"empty name":         func(c *Config) { c.Lists = []List{{}} },
-		"user fact w/o user": func(c *Config) { c.Lists = []List{{Name: "a", Conditions: []Condition{{Fact: Author}}}} },
+		"interval":          func(c *Config) { c.PollingIntervalSeconds = 0 },
+		"port high":         func(c *Config) { c.Port = 65536 },
+		"repo":              func(c *Config) { c.Repos = []string{"proj"} },
+		"old group/project": func(c *Config) { c.Repos = []string{"a/b"} },
+		"ftp":               func(c *Config) { c.Repos = []string{"ftp://gitlab.com/a/b"} },
+		"no project":        func(c *Config) { c.Repos = []string{"https://gitlab.com/a"} },
+		"page inside repo":  func(c *Config) { c.Repos = []string{"https://gitlab.com/a/b/-/merge_requests/1"} },
+		"dup repo":          func(c *Config) { c.Repos = []string{"https://gitlab.com/a/b", "https://gitlab.com/a/b/"} },
+		"empty name":        func(c *Config) { c.Lists = []List{{}} },
+		"list w/o groups":   func(c *Config) { c.Lists = []List{{Name: "a"}} }, // COND-1
+		"mentioned w/o user": func(c *Config) {
+			c.Lists = []List{{Name: "a", Groups: []Group{{Conditions: []Condition{{Fact: Mentioned}}}}}}
+		},
+		"user fact w/o user": func(c *Config) {
+			c.Lists = []List{{Name: "a", Groups: []Group{{Conditions: []Condition{{Fact: Author}}}}}}
+		},
 		"count w/ user": func(c *Config) {
-			c.Lists = []List{{Name: "a", Conditions: []Condition{{Fact: ApprovalsAtLeast, User: "x"}}}}
+			c.Lists = []List{{Name: "a", Groups: []Group{{Conditions: []Condition{{Fact: ApprovalsAtLeast, User: "x"}}}}}}
 		},
 		"negative count": func(c *Config) {
-			c.Lists = []List{{Name: "a", Conditions: []Condition{{Fact: ApprovalsAtLeast, Count: -1}}}}
+			c.Lists = []List{{Name: "a", Groups: []Group{{Conditions: []Condition{{Fact: ApprovalsAtLeast, Count: -1}}}}}}
 		},
-		"none w/ user": func(c *Config) { c.Lists = []List{{Name: "a", Conditions: []Condition{{Fact: Draft, User: "x"}}}} },
+		"none w/ user": func(c *Config) {
+			c.Lists = []List{{Name: "a", Groups: []Group{{Conditions: []Condition{{Fact: Draft, User: "x"}}}}}}
+		},
 	}
 	for name, f := range mut {
 		t.Run(name, func(t *testing.T) {

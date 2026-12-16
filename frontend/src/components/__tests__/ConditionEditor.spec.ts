@@ -5,14 +5,16 @@ import OpenVue from 'openvue/config'
 import Select from 'openvue/select'
 import InputNumber from 'openvue/inputnumber'
 import InputText from 'openvue/inputtext'
-import type { Condition } from '@/api/generated/api'
+import type { Condition, ConditionGroup } from '@/api/generated/api'
 import ConditionEditor from '../ConditionEditor.vue'
 
-const mountWith = (conditions: Condition[]) =>
+const mountGroups = (groups: ConditionGroup[]) =>
   mount(ConditionEditor, {
-    props: { modelValue: reactive(conditions) },
+    props: { modelValue: reactive(groups) },
     global: { plugins: [OpenVue] },
   })
+
+const mountWith = (conditions: Condition[]) => mountGroups([{ conditions }])
 
 describe('ConditionEditor', () => {
   it('offers a user choice for user facts, defaulting to me (MR-11, COND-3)', async () => {
@@ -48,6 +50,15 @@ describe('ConditionEditor', () => {
     expect(w.findComponent(InputText).exists()).toBe(false)
   })
 
+  it('requested_changes_by takes a user, mergeable none (COND-2)', async () => {
+    const conditions: Condition[] = [{ fact: 'draft', negated: false }]
+    const w = mountWith(conditions)
+    await w.findComponent(Select).vm.$emit('update:modelValue', 'requested_changes_by')
+    expect(conditions[0]).toEqual({ fact: 'requested_changes_by', negated: false, user: 'me' })
+    await w.findComponent(Select).vm.$emit('update:modelValue', 'mergeable')
+    expect(conditions[0]).toEqual({ fact: 'mergeable', negated: false })
+  })
+
   it('adds and removes condition rows (COND-1)', async () => {
     const conditions: Condition[] = [{ fact: 'draft', negated: true }]
     const w = mountWith(conditions)
@@ -58,5 +69,31 @@ describe('ConditionEditor', () => {
     expect(conditions).toHaveLength(2)
     await w.find('[aria-label="Remove condition"]').trigger('click')
     expect(conditions).toEqual([{ fact: 'draft', negated: false }])
+  })
+
+  it('takes a user for mentioned (COND-2)', async () => {
+    const conditions: Condition[] = [{ fact: 'draft', negated: false }]
+    const w = mountWith(conditions)
+    await w.findComponent(Select).vm.$emit('update:modelValue', 'mentioned')
+    expect(conditions[0]).toEqual({ fact: 'mentioned', negated: false, user: 'me' })
+  })
+
+  it('adds and removes groups separated by OR, keeping at least one (MR-11, COND-1)', async () => {
+    const groups: ConditionGroup[] = [{ conditions: [] }]
+    const w = mountGroups(groups)
+    expect(w.find('[aria-label="Remove group"]').exists()).toBe(false)
+    expect(w.find('[data-test="or"]').exists()).toBe(false)
+    await w
+      .findAll('button')
+      .find((b) => b.text() === 'Add OR group')!
+      .trigger('click')
+    expect(groups).toHaveLength(2)
+    expect(w.findAll('[data-test="group"]')).toHaveLength(2)
+    expect(w.find('[data-test="or"]').text()).toBe('OR')
+    await w
+      .findAll('button')
+      .find((b) => b.text() === 'Remove group')!
+      .trigger('click')
+    expect(groups).toHaveLength(1)
   })
 })

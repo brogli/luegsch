@@ -11,9 +11,9 @@ const mrQuery = `query($path: ID!, $endCursor: String) {
     mergeRequests(state: opened, first: 20, after: $endCursor) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        iid title webUrl draft updatedAt
+        iid title webUrl draft updatedAt detailedMergeStatus
         author { username }
-        reviewers(first: 100) { nodes { username } }
+        reviewers(first: 100) { nodes { username mergeRequestInteraction { reviewState } } }
         approvedBy(first: 100) { nodes { username } }
         headPipeline { status }
         discussions(first: 100) {
@@ -22,7 +22,7 @@ const mrQuery = `query($path: ID!, $endCursor: String) {
             resolvable resolved
             notes(first: 100) {
               pageInfo { hasNextPage }
-              nodes { system author { username } }
+              nodes { system body created_at: createdAt author { username } }
             }
           }
         }
@@ -49,16 +49,17 @@ func (p mrPage) err() error {
 }
 
 type mrNode struct {
-	IID          string
-	Title        string
-	WebURL       string
-	Draft        bool
-	UpdatedAt    time.Time
-	Author       user
-	Reviewers    users
-	ApprovedBy   users
-	HeadPipeline struct{ Status string }
-	Discussions  discussionConn
+	IID                 string
+	Title               string
+	WebURL              string
+	Draft               bool
+	UpdatedAt           time.Time
+	Author              user
+	DetailedMergeStatus string
+	Reviewers           reviewers
+	ApprovedBy          users
+	HeadPipeline        struct{ Status string }
+	Discussions         discussionConn
 }
 
 type discussionConn struct {
@@ -92,6 +93,32 @@ type pageInfo struct{ HasNextPage bool }
 
 type user struct{ Username string }
 
+type reviewers struct {
+	Nodes []struct {
+		Username                string
+		MergeRequestInteraction struct{ ReviewState string }
+	}
+}
+
+func (r reviewers) usernames() []string {
+	var names []string
+	for _, n := range r.Nodes {
+		names = append(names, n.Username)
+	}
+	return names
+}
+
+// requestingChanges returns the reviewers whose current review requests changes.
+func (r reviewers) requestingChanges() []string {
+	var names []string
+	for _, n := range r.Nodes {
+		if n.MergeRequestInteraction.ReviewState == "REQUESTED_CHANGES" {
+			names = append(names, n.Username)
+		}
+	}
+	return names
+}
+
 type users struct{ Nodes []user }
 
 func (u users) usernames() []string {
@@ -110,6 +137,8 @@ type discussion struct {
 }
 
 type note struct {
-	System bool
-	Author user
+	System    bool
+	Body      string
+	CreatedAt time.Time `json:"created_at"` // REST name; the GraphQL query aliases createdAt to it
+	Author    user
 }

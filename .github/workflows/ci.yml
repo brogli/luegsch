@@ -20,7 +20,7 @@ jobs:
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32
       - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
         with:
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.*', '**/go.sum', '**/pnpm-lock.yaml') }}
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.*', '**/go.sum', '**/pnpm-lock.yaml', 'api/openapi.yaml', 'backend/ogen.yml') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-
           gc-max-store-size-linux: 3G
       - run: nix flake check -L

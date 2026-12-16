@@ -9,6 +9,7 @@ luegsch is a local, read-only dashboard for GitLab merge requests (MRs). One bin
 - [architecture.md](architecture.md): data flow, polling, errors
 - [technical.md](technical.md): tech stack, scaffolding, tests
 - [readme.md](readme.md): what the README contains
+- [glossary.md](glossary.md): the terms spec and code use
 
 ## Requirement IDs
 

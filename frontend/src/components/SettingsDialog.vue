@@ -39,9 +39,27 @@ const { mutate, error, isPending, reset } = usePutConfig({
 })
 watch(visible, () => reset())
 
+// MR-17: any URL inside the repo becomes the repo URL. The backend checks the host on save.
+const toRepoUrl = (input: string) => {
+  try {
+    const { origin, pathname } = new URL(input)
+    const path = pathname
+      .split('/-/', 1)[0]!
+      .replace(/\/+$/, '')
+      .replace(/\.git$/, '')
+    return path.split('/').length > 2 ? origin + path : undefined
+  } catch {
+    return undefined
+  }
+}
+const invalidUrl = ref(false)
 const addRepo = () => {
-  const repo = newRepo.value.trim()
-  if (repo && draft.value && !draft.value.repos.includes(repo)) draft.value.repos.push(repo)
+  const input = newRepo.value.trim()
+  if (!input || !draft.value) return
+  const repo = toRepoUrl(input)
+  invalidUrl.value = !repo
+  if (!repo) return
+  if (!draft.value.repos.includes(repo)) draft.value.repos.push(repo)
   newRepo.value = ''
 }
 const save = () => draft.value && mutate({ data: draft.value })
@@ -79,6 +97,9 @@ const save = () => draft.value && mutate({ data: draft.value })
             @click="addRepo"
           />
         </div>
+        <Message v-if="invalidUrl" severity="error" size="small">{{
+          t('settings.invalidUrl')
+        }}</Message>
       </section>
 
       <section class="flex flex-wrap gap-4">

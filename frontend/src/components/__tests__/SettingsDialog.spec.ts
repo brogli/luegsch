@@ -8,8 +8,8 @@ import SettingsDialog from '../SettingsDialog.vue'
 const config: Config = {
   username: '',
   pollingIntervalSeconds: 60,
-  repos: ['group/app'],
-  lists: [{ name: 'To review', conditions: [{ fact: 'draft', negated: false }] }],
+  repos: ['https://gitlab.com/group/app'],
+  lists: [{ name: 'To review', groups: [{ conditions: [{ fact: 'draft', negated: false }] }] }],
 }
 
 const setup = async (putResponse: Response) => {
@@ -38,17 +38,32 @@ describe('SettingsDialog', () => {
 
   it('PUTs the whole config with the edits, then closes and invalidates (MR-13)', async () => {
     const { wrapper, fetchMock, invalidate } = await setup(Response.json(config))
-    await wrapper.find('[aria-label="New repo"]').setValue('group/other')
+    await wrapper
+      .find('[aria-label="New repo"]')
+      .setValue('https://gitlab.com/group/sub/other/-/merge_requests/12?x=1#y')
     await click(wrapper, 'Add repo')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')!
     const body = JSON.parse(put[1]!.body as string) as Config
-    expect(body.repos).toEqual(['group/app', 'group/other'])
+    expect(body.repos).toEqual([
+      'https://gitlab.com/group/app',
+      'https://gitlab.com/group/sub/other',
+    ])
     expect(body.lists).toEqual(config.lists)
     expect(invalidate).toHaveBeenCalled()
     expect(wrapper.emitted('update:visible')).toEqual([[false]])
+  })
+
+  it('rejects input that is not a repo URL (MR-17)', async () => {
+    const { wrapper } = await setup(Response.json(config))
+    for (const bad of ['group/other', 'https://gitlab.com/group']) {
+      await wrapper.find('[aria-label="New repo"]').setValue(bad)
+      await click(wrapper, 'Add repo')
+      expect(wrapper.text()).toContain('Not a GitLab repo URL.')
+    }
+    expect(wrapper.findAll('span.grow')).toHaveLength(1)
   })
 
   it('builds the draft from a fresh fetch, not the stale cache (MR-13)', async () => {

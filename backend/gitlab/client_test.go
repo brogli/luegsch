@@ -24,12 +24,12 @@ func fakeGlab(t *testing.T, body string) Client {
 const fetchScript = `case "$*" in
 *graphql*--paginate*) cat <<'EOF'
 {"data":{"project":{"mergeRequests":{"pageInfo":{"hasNextPage":true,"endCursor":"x"},"nodes":[
- {"iid":"1","title":"One","webUrl":"https://gitlab.example/g/p/-/merge_requests/1","draft":true,"updatedAt":"2026-12-16T10:00:00Z",
-  "author":{"username":"alice"},"reviewers":{"nodes":[{"username":"bob"}]},"approvedBy":{"nodes":[{"username":"carol"}]},
+ {"iid":"1","title":"One","webUrl":"https://gitlab.example/g/p/-/merge_requests/1","draft":true,"detailedMergeStatus":"MERGEABLE","updatedAt":"2026-12-16T10:00:00Z",
+  "author":{"username":"alice"},"reviewers":{"nodes":[{"username":"bob","mergeRequestInteraction":{"reviewState":"REQUESTED_CHANGES"}},{"username":"eve","mergeRequestInteraction":{"reviewState":"UNREVIEWED"}}]},"approvedBy":{"nodes":[{"username":"carol"}]},
   "headPipeline":{"status":"SUCCESS"},
   "discussions":{"pageInfo":{"hasNextPage":false},"nodes":[
    {"resolvable":true,"resolved":false,"notes":{"pageInfo":{"hasNextPage":false},"nodes":[
-    {"system":false,"author":{"username":"bob"}},{"system":true,"author":{"username":"alice"}}]}},
+    {"system":false,"body":"ping @carol, mail a@b.de","author":{"username":"bob"}},{"system":true,"author":{"username":"alice"}}]}},
    {"resolvable":false,"resolved":false,"notes":{"pageInfo":{"hasNextPage":false},"nodes":[
     {"system":true,"author":{"username":"alice"}}]}}]}}]}}}}
 {"data":{"project":{"mergeRequests":{"pageInfo":{"hasNextPage":false,"endCursor":"y"},"nodes":[
@@ -46,7 +46,7 @@ EOF
 *) echo "unexpected args: $*" >&2; exit 2 ;;
 esac`
 
-// ARCH-8, COND-4
+// ARCH-8, COND-4, requested_changes_by and mergeable facts (COND-2)
 func TestFetch(t *testing.T) {
 	got, err := fakeGlab(t, fetchScript).Fetch(t.Context(), "g/p")
 	if err != nil {
@@ -54,13 +54,13 @@ func TestFetch(t *testing.T) {
 	}
 	want := []MergeRequest{{
 		Repo: "g/p", IID: 1, Title: "One", WebURL: "https://gitlab.example/g/p/-/merge_requests/1", Draft: true,
-		Author: "alice", Reviewers: []string{"bob"}, ApprovedBy: []string{"carol"}, PipelineStatus: "success",
+		Author: "alice", Reviewers: []string{"bob", "eve"}, ApprovedBy: []string{"carol"}, RequestedChangesBy: []string{"bob"}, Mergeable: true, PipelineStatus: "success",
 		UpdatedAt: time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC),
-		Threads:   []Thread{{Resolvable: true, Notes: []Note{{Author: "bob"}}}},
+		Threads:   []Thread{{Resolvable: true, Comments: []Comment{{Author: "bob", Mentions: []string{"carol"}}}}},
 	}, {
 		Repo: "g/p", IID: 2, Title: "Two", WebURL: "u2",
 		UpdatedAt: time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC),
-		Threads:   []Thread{{Resolvable: true, Resolved: true, Notes: []Note{{Author: "bob"}, {Author: "alice"}}}},
+		Threads:   []Thread{{Resolvable: true, Resolved: true, Comments: []Comment{{Author: "bob"}, {Author: "alice"}}}},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
@@ -110,5 +110,65 @@ func TestGlabMissing(t *testing.T) {
 	}
 	if _, err := c.Fetch(t.Context(), "g/p"); !errors.Is(err, ErrGlabMissing) {
 		t.Errorf("Fetch() err = %v, want ErrGlabMissing", err)
+	}
+}
+
+// DISC-1: authored, assigned, review-requested and to-do repos are merged, sorted and deduplicated.
+func TestDiscover(t *testing.T) {
+	c := fakeGlab(t, `case "$*" in
+*authoredMergeRequests*) echo '{"data":{"user":{"authoredMergeRequests":{"nodes":[{"project":{"fullPath":"g/b"}},{"project":{"fullPath":"g/a"}}]}}}}' ;;
+*assignedMergeRequests*) echo '{"data":{"user":{"assignedMergeRequests":{"nodes":[{"project":{"fullPath":"g/a"}}]}}}}' ;;
+*reviewRequestedMergeRequests*) echo '{"data":{"user":{"reviewRequestedMergeRequests":{"nodes":[{"project":{"fullPath":"h/s/c"}}]}}}}' ;;
+*currentUser*) echo '{"data":{"currentUser":{"username":"alice","todos":{"nodes":[{"targetEntity":{"state":"opened","project":{"fullPath":"g/todo"}}},{"targetEntity":{"state":"merged","project":{"fullPath":"g/merged"}}}]}}}}' ;;
+*) echo "unexpected args: $*" >&2; exit 2 ;;
+esac`)
+	got, err := c.Discover(t.Context(), "alice")
+	if want := []string{"g/a", "g/b", "g/todo", "h/s/c"}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Discover() = %v, %v; want %v", got, err, want)
+	}
+}
+
+// DISC-1: to-dos of another user than glab's are skipped silently.
+func TestDiscoverTodosOfOtherUser(t *testing.T) {
+	c := fakeGlab(t, `case "$*" in
+*currentUser*) echo '{"data":{"currentUser":{"username":"alice","todos":{"nodes":[{"targetEntity":{"state":"opened","project":{"fullPath":"g/todo"}}}]}}}}' ;;
+*) echo '{"data":{"user":{}}}' ;;
+esac`)
+	got, err := c.Discover(t.Context(), "bob")
+	if err != nil || len(got) != 0 {
+		t.Errorf("Discover() = %v, %v; want none", got, err)
+	}
+}
+
+// DISC-1: to-dos count for glab's user whatever the case of the configured username.
+func TestDiscoverTodosCaseInsensitive(t *testing.T) {
+	c := fakeGlab(t, `case "$*" in
+*currentUser*) echo '{"data":{"currentUser":{"username":"alice","todos":{"nodes":[{"targetEntity":{"state":"opened","project":{"fullPath":"g/todo"}}}]}}}}' ;;
+*) echo '{"data":{"user":{}}}' ;;
+esac`)
+	got, err := c.Discover(t.Context(), "Alice")
+	if want := []string{"g/todo"}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Discover() = %v, %v; want %v", got, err, want)
+	}
+}
+
+// DISC-1: a failing to-do query keeps the other discovered repos.
+func TestDiscoverTodoFailureKeepsRest(t *testing.T) {
+	c := fakeGlab(t, `case "$*" in
+*currentUser*) echo "field targetEntity does not exist" >&2; exit 1 ;;
+*authoredMergeRequests*) echo '{"data":{"user":{"authoredMergeRequests":{"nodes":[{"project":{"fullPath":"g/a"}}]}}}}' ;;
+*) echo '{"data":{"user":{}}}' ;;
+esac`)
+	got, err := c.Discover(t.Context(), "alice")
+	if want := []string{"g/a"}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Discover() = %v, %v; want %v", got, err, want)
+	}
+}
+
+func TestHost(t *testing.T) {
+	c := fakeGlab(t, `[ "$*" = "config get host" ] && echo gitlab.example`)
+	got, err := c.Host(t.Context())
+	if err != nil || got != "gitlab.example" {
+		t.Errorf("Host() = %q, %v; want gitlab.example", got, err)
 	}
 }

@@ -77,7 +77,7 @@ func assertCalls(t *testing.T, f *fakeGlab, want ...string) {
 func TestPOLL1_POLL2_POLL5_StartupThenEvenSpacing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFake()
-		stop := run(New(f.fetch, []string{"a", "b", "c"}, 30*time.Second))
+		stop := run(New(f.fetch, nil, []string{"a", "b", "c"}, 30*time.Second))
 		time.Sleep(65 * time.Second)
 		stop()
 		assertCalls(t, f, "a@0", "b@0", "c@0", "a@10", "b@20", "c@30", "a@40", "b@50", "c@60")
@@ -88,12 +88,12 @@ func TestPOLL6_POLL4_OverrunDelaysNextPoll(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFake()
 		f.duration = map[string]time.Duration{"a": 15 * time.Second}
-		p := New(f.fetch, []string{"a", "b"}, 20*time.Second)
+		p := New(f.fetch, nil, []string{"a", "b"}, 20*time.Second)
 		stop := run(p)
 
 		time.Sleep(5 * time.Second)
 		synctest.Wait()
-		if _, st := p.Snapshot(); st[0].Polled() { // POLL-4: returns while a's poll runs
+		if st := p.Snapshot().Statuses; st[0].Polled() { // POLL-4: returns while a's poll runs
 			t.Errorf("a polled before its fetch finished: %+v", st[0])
 		}
 
@@ -114,12 +114,13 @@ func TestERR2_FailureKeepsLastGoodSnapshot(t *testing.T) {
 			}
 			return nil
 		}
-		p := New(f.fetch, []string{"a"}, 10*time.Second)
+		p := New(f.fetch, nil, []string{"a"}, 10*time.Second)
 		stop := run(p)
 		defer stop()
 
 		synctest.Wait()
-		mrs, st := p.Snapshot()
+		snap := p.Snapshot()
+		mrs, st := snap.MRs, snap.Statuses
 		firstUpdate := st[0].LastUpdated
 		if len(mrs) != 1 || mrs[0].IID != 1 || st[0].Err != nil || firstUpdate.IsZero() {
 			t.Fatalf("after success: %v %+v", mrs, st)
@@ -127,14 +128,16 @@ func TestERR2_FailureKeepsLastGoodSnapshot(t *testing.T) {
 
 		time.Sleep(10 * time.Second)
 		synctest.Wait()
-		mrs, st = p.Snapshot()
+		snap = p.Snapshot()
+		mrs, st = snap.MRs, snap.Statuses
 		if len(mrs) != 1 || mrs[0].IID != 1 || st[0].Err != boom || !st[0].LastUpdated.Equal(firstUpdate) {
 			t.Fatalf("after failure: %v %+v", mrs, st)
 		}
 
 		time.Sleep(10 * time.Second)
 		synctest.Wait()
-		mrs, st = p.Snapshot()
+		snap = p.Snapshot()
+		mrs, st = snap.MRs, snap.Statuses
 		if len(mrs) != 1 || mrs[0].IID != 3 || st[0].Err != nil {
 			t.Fatalf("after recovery: %v %+v", mrs, st)
 		}
@@ -144,14 +147,15 @@ func TestERR2_FailureKeepsLastGoodSnapshot(t *testing.T) {
 func TestCFG4_MR7_ReconfigurePollsNewReposFirst(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFake()
-		p := New(f.fetch, []string{"a", "b"}, 20*time.Second)
+		p := New(f.fetch, nil, []string{"a", "b"}, 20*time.Second)
 		stop := run(p)
 
 		time.Sleep(5 * time.Second)
 		p.Reconfigure([]string{"b", "c"}, 40*time.Second)
 		synctest.Wait()
 
-		mrs, st := p.Snapshot()
+		snap := p.Snapshot()
+		mrs, st := snap.MRs, snap.Statuses
 		if len(st) != 2 || st[0].Name != "b" || st[1].Name != "c" || !st[1].Polled() {
 			t.Errorf("statuses = %+v", st)
 		}
@@ -171,7 +175,7 @@ func TestCFG4_MR7_ReconfigurePollsNewReposFirst(t *testing.T) {
 func TestCFG4_NoReposIdlesUntilReconfigured(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFake()
-		p := New(f.fetch, nil, 10*time.Second)
+		p := New(f.fetch, nil, nil, 10*time.Second)
 		stop := run(p)
 		defer stop()
 
@@ -179,5 +183,92 @@ func TestCFG4_NoReposIdlesUntilReconfigured(t *testing.T) {
 		p.Reconfigure([]string{"a"}, 10*time.Second)
 		synctest.Wait()
 		assertCalls(t, f, "a@60")
+	})
+}
+
+func TestDISC1_DISC2_DISC3_DiscoveredReposPolledAndDropped(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFake()
+		found := [][]string{{"d1", "m"}, {"d2"}}
+		n := 0
+		discover := func(context.Context) ([]string, error) { n++; return found[n-1], nil }
+		p := New(f.fetch, discover, []string{"m"}, time.Hour)
+		stop := run(p)
+		defer stop()
+
+		synctest.Wait()
+		st := p.Snapshot().Statuses
+		if len(st) != 2 || st[0].Source != Manual || st[1].Name != "d1" || st[1].Source != Discovered {
+			t.Fatalf("statuses = %+v", st) // manual wins for m
+		}
+		assertCalls(t, f, "m@0", "d1@0") // discovery ran before the first polls
+
+		time.Sleep(discoveryInterval)
+		synctest.Wait()
+		snap := p.Snapshot()
+		mrs, st := snap.MRs, snap.Statuses
+		if len(st) != 2 || st[1].Name != "d2" {
+			t.Errorf("statuses = %+v", st)
+		}
+		for _, mr := range mrs {
+			if mr.Repo == "d1" {
+				t.Error("dropped repo d1 still in snapshot")
+			}
+		}
+	})
+}
+
+func TestDISC4_FailureKeepsLastDiscoveredAndReportsError_MR8(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFake()
+		boom := errors.New("boom")
+		n := 0
+		discover := func(context.Context) ([]string, error) {
+			if n++; n == 2 {
+				return nil, boom
+			}
+			return []string{"d"}, nil
+		}
+		p := New(f.fetch, discover, nil, time.Hour)
+		stop := run(p)
+		defer stop()
+
+		synctest.Wait()
+		if snap := p.Snapshot(); snap.DiscoveryErr != nil || snap.Event.Kind != Polled || snap.Event.Repo != "d" {
+			t.Errorf("status = %+v, %v", snap.Event, snap.DiscoveryErr)
+		}
+		time.Sleep(discoveryInterval)
+		synctest.Wait()
+		snap := p.Snapshot()
+		if st := snap.Statuses; snap.DiscoveryErr != boom || len(st) != 1 || st[0].Name != "d" {
+			t.Errorf("err = %v, statuses = %+v", snap.DiscoveryErr, snap.Statuses)
+		}
+	})
+}
+
+func TestMR8_FinishedDiscoveryRestoresPreviousEvent(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := New(newFake().fetch, func(context.Context) ([]string, error) { return nil, nil }, nil, time.Hour)
+		stop := run(p)
+		defer stop()
+		synctest.Wait()
+		if ev := p.Snapshot().Event; ev != nil {
+			t.Errorf("event = %+v, want none", ev)
+		}
+	})
+}
+
+func TestDISC2_RediscoverRunsDiscoveryNow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n := 0
+		p := New(newFake().fetch, func(context.Context) ([]string, error) { n++; return nil, nil }, nil, time.Hour)
+		stop := run(p)
+		defer stop()
+		synctest.Wait()
+		p.Rediscover()
+		synctest.Wait()
+		if n != 2 {
+			t.Errorf("discoveries = %d, want 2", n)
+		}
 	})
 }

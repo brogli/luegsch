@@ -4,28 +4,32 @@ import "time"
 
 // MergeRequest holds what the list conditions and the dashboard row need.
 type MergeRequest struct {
-	Repo           string
-	IID            int
-	Title          string
-	WebURL         string
-	Draft          bool
-	Author         string
-	Reviewers      []string
-	ApprovedBy     []string
-	PipelineStatus string // empty without a pipeline
-	UpdatedAt      time.Time
-	Threads        []Thread
+	Repo               string
+	IID                int
+	Title              string
+	WebURL             string
+	Draft              bool
+	Author             string
+	Reviewers          []string
+	ApprovedBy         []string
+	RequestedChangesBy []string
+	Mergeable          bool
+	PipelineStatus     string // empty without a pipeline
+	UpdatedAt          time.Time
+	Threads            []Thread
 }
 
-// Thread is a discussion. Notes holds comments only; system notes are dropped (COND-4).
+// Thread holds comments only; system notes are dropped (COND-4).
 type Thread struct {
 	Resolvable bool
 	Resolved   bool
-	Notes      []Note
+	Comments   []Comment
 }
 
-type Note struct {
-	Author string
+type Comment struct {
+	Author   string
+	At       time.Time
+	Mentions []string // usernames @-mentioned in the body
 }
 
 func (t Thread) Unresolved() bool { return t.Resolvable && !t.Resolved }

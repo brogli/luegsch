@@ -45,6 +45,12 @@ Not used: Vue Router, Pinia, Playwright, Stylelint.
 - API-4: All errors have one shape. The frontend gets typed data on success and a typed error on failure.
 - API-5: Invalid input is reported as a client error. Internal error details are logged, not sent to the client.
 
+## Versioning
+
+- VER-1: The app follows semantic versioning, starting at `0.1.0`. The version is defined in one place in the repo.
+- VER-2: From `1.0.0` on, a change that makes an existing `config.toml` invalid bumps the major version.
+- VER-3: The dashboard footer shows the version as `x.y.z-<short commit hash>`. A build with uncommitted changes appends `-dirty`.
+
 ## Run
 
 - RUN-1: `nix run .` in the repo root builds the frontend into the Go binary and starts the app. Nothing else is needed.

@@ -14,7 +14,7 @@
 | `username`                 | GitLab username meant by "me". Empty: glab's authenticated user. | `""`         |
 | `polling_interval_seconds` | How often each repo is polled.                             | `60`               |
 | `port`                     | Port the server binds on `127.0.0.1`.                      | `8484`             |
-| `repos`                    | Repos to poll, as `group/project`.                         | `[]`               |
+| `repos`                    | Manually added repos, as GitLab URLs. Discovered repos are not listed. | `[]` |
 | `lists`                    | The MR lists, in display order.                            | the [default lists](merge-request-features.md#default-lists) |
 
 - CFG-6: `username`, `polling_interval_seconds`, `repos` and `lists` are editable in the app. `port` is only editable in the file.
