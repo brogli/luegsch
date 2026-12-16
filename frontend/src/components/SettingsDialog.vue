@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, toRaw, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useQueryClient } from '@tanstack/vue-query'
 import Button from 'openvue/button'
@@ -13,12 +13,18 @@ const { t } = useI18n()
 const visible = defineModel<boolean>('visible', { required: true })
 
 // MR-13: saving PUTs the whole config.
-const { data } = useGetConfig({ query: { enabled: visible } })
+const { refetch } = useGetConfig({ query: { enabled: visible } })
 const draft = ref<Config>()
 const newRepo = ref('')
+// Build the draft from a fresh fetch, not the cache: lists may have changed meanwhile.
 watch(
-  () => (visible.value ? data.value : undefined),
-  (config) => (draft.value = config && structuredClone(toRaw(config))),
+  visible,
+  async (open) => {
+    draft.value = undefined
+    if (!open) return
+    const { data } = await refetch()
+    if (visible.value && data) draft.value = structuredClone(data)
+  },
   { immediate: true },
 )
 

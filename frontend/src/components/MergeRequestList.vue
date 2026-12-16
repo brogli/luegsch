@@ -20,7 +20,7 @@ import { describeConditions } from '@/conditionText'
 import ConditionEditor from './ConditionEditor.vue'
 import TimeAgo from './TimeAgo.vue'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const props = defineProps<{ list: ListResult; index: number; loading: boolean; isNew?: boolean }>()
 const emit = defineEmits<{ done: [] }>()
 
@@ -131,7 +131,11 @@ const open = (e: DataTableRowClickEvent<MergeRequest>) =>
       <template #body="{ data }">
         <Tag
           v-if="data.pipelineStatus"
-          :value="t(`pipeline.${data.pipelineStatus}`)"
+          :value="
+            te(`pipeline.${data.pipelineStatus}`)
+              ? t(`pipeline.${data.pipelineStatus}`)
+              : t('pipeline.unknown')
+          "
           :severity="pipelineSeverity[data.pipelineStatus] ?? 'secondary'"
         />
       </template>

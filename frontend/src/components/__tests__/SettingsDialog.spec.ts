@@ -51,6 +51,22 @@ describe('SettingsDialog', () => {
     expect(wrapper.emitted('update:visible')).toEqual([[false]])
   })
 
+  it('builds the draft from a fresh fetch, not the stale cache (MR-13)', async () => {
+    const { wrapper, fetchMock } = await setup(Response.json(config))
+    const fresh = { ...config, lists: [] }
+    fetchMock.mockImplementation(async (_url, init) =>
+      init?.method === 'PUT' ? Response.json(fresh) : Response.json(fresh),
+    )
+    await wrapper.setProps({ visible: false })
+    await wrapper.setProps({ visible: true })
+    await flushPromises()
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')!
+    expect(JSON.parse(put[1]!.body as string).lists).toEqual([])
+  })
+
   it('shows the problem detail on 400 and stays open (API-4)', async () => {
     const { wrapper, invalidate } = await setup(
       Response.json(

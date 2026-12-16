@@ -73,7 +73,7 @@ describe('DashboardPage', () => {
       'group/app',
       'alice',
       'bob, carol',
-      'failed',
+      'Failed',
     ]) {
       expect(text).toContain(s)
     }

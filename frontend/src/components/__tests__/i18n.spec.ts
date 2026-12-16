@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ConditionFact } from '@/api/generated/api'
 import { i18n } from '@/i18n'
 
-const { te } = i18n.global
+const { t, te } = i18n.global
 
 describe('messages', () => {
   it('name every fact for the editor and the condition text (TECH-7, MR-14)', () => {
@@ -26,6 +26,8 @@ describe('messages', () => {
       'manual',
       'scheduled',
     ])
-      expect(te(`pipeline.${status}`)).toBe(true)
+      expect(te(`pipeline.${status}`) && t(`pipeline.${status}`) !== status).toBe(true)
+    expect(te('pipeline.unknown')).toBe(true)
+    expect(te('pipeline.no_such_status')).toBe(false)
   })
 })
