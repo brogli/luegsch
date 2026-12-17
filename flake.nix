@@ -48,10 +48,10 @@
                 runtimeInputs = tools;
                 # exec: the app is the only process left, so signals reach it directly.
                 text = ''
-                  # pwd: a download without .git, run from its root
-                  root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
-                  task --dir "$root" build
-                  exec "$root/bin/luegsch" "$@"
+                  # The repo root only: the app reads config.toml from the working directory (CFG-1).
+                  [ -f Taskfile.yml ] || { echo "luegsch: run 'nix run .' in the repo root" >&2; exit 1; }
+                  task build
+                  exec ./bin/luegsch "$@"
                 '';
               }
             );
