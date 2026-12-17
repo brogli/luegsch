@@ -155,7 +155,8 @@ func (s *Server) listen() (changed <-chan struct{}, stop func()) {
 }
 
 func (s *Server) GetConfig(context.Context) (*oas.Config, error) {
-	c := apiConfig(s.config())
+	st := s.state()
+	c := apiConfig(st.cfg, st.configRevision)
 	return &c, nil
 }
 
@@ -185,7 +186,7 @@ func (s *Server) PutConfig(ctx context.Context, req *oas.Config) (*oas.Config, e
 		s.poller.Rediscover() // "me" changed (ARCH-6)
 	}
 	s.poller.Reconfigure(cfg.RepoPaths(), cfg.PollingInterval())
-	c := apiConfig(cfg)
+	c := apiConfig(cfg, s.configRevision)
 	return &c, nil
 }
 
@@ -239,12 +240,6 @@ func (s *Server) NewError(_ context.Context, err error) *oas.ProblemStatusCode {
 
 // invalidError marks input the client must fix.
 type invalidError struct{ error }
-
-func (s *Server) config() config.Config {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.cfg
-}
 
 // Me returns "me": the configured username, else glab's authenticated user (ARCH-6).
 func (s *Server) Me() (string, error) {

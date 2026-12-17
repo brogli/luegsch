@@ -41,6 +41,7 @@ const dashboard = (overrides: Partial<Dashboard> = {}): Dashboard => ({
 })
 
 const config: Config = {
+  revision: 1,
   username: '',
   pollingIntervalSeconds: 60,
   repos: ['group/app'],
@@ -148,7 +149,6 @@ describe('DashboardPage', () => {
     const configFetches = () =>
       wrapper.fetchMock.mock.calls.filter(([url]) => url.includes('config')).length
     const before = configFetches()
-    wrapper.streams[0]!.push(dashboard()) // as on connect
     wrapper.streams[0]!.push(changed)
     await vi.waitFor(() => expect(wrapper.text()).toContain('Fix logout'))
     expect(wrapper.dashboardFetches()).toHaveLength(2)
@@ -182,6 +182,7 @@ describe('DashboardPage', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('Fix logout'))
   })
 
+  // Also when it was added before this dashboard's first status: the config tells its own revision.
   it('shows a list that another tab added (REF-2, REF-4)', async () => {
     const wrapper = await mountWith(dashboard())
     const lists = [...config.lists, { ...config.lists[0]!, name: 'Mine' }]
@@ -194,9 +195,8 @@ describe('DashboardPage', () => {
       ],
     })
     wrapper.fetchMock.mockImplementation(async (url) =>
-      Response.json(url.includes('config') ? { ...config, lists } : changed),
+      Response.json(url.includes('config') ? { ...config, lists, revision: 2 } : changed),
     )
-    wrapper.streams[0]!.push(dashboard()) // as on connect
     wrapper.streams[0]!.push(changed)
     await vi.waitFor(() => expect(wrapper.text()).toContain('Fix logout'))
     expect(wrapper.text()).toContain('Mine')

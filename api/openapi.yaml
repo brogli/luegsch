@@ -85,6 +85,10 @@ components:
         lists:
           type: array
           items: { $ref: "#/components/schemas/List" }
+        revision:
+          type: integer
+          readOnly: true
+          description: The config revision of this config; compare with DashboardStatus.configRevision.
     List:
       type: object
       required: [name, groups]

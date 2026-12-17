@@ -1,11 +1,12 @@
 import { computed, shallowRef, watchEffect } from 'vue'
 import { promiseTimeout, useDocumentVisibility } from '@vueuse/core'
-import { useQueryClient } from '@tanstack/vue-query'
+import { useQueryClient, type QueryKey } from '@tanstack/vue-query'
 import {
   getEvents,
   getGetConfigQueryKey,
   getGetDashboardQueryKey,
   useGetDashboard,
+  type Config,
   type Dashboard,
   type DashboardStatus,
   type Problem,
@@ -17,17 +18,27 @@ const reconnectDelay = 3000
 export const useDashboard = () => {
   const queryClient = useQueryClient()
   const queryKey = getGetDashboardQueryKey()
+  const configKey = getGetConfigQueryKey()
   const { data, error } = useGetDashboard()
   const streamError = shallowRef<Problem>()
 
-  // REF-2: every event replaces the status. REF-3: the lists are re-fetched only for a new revision.
-  let requested: number | undefined // the revision whose lists are on their way
-  let configRevision: number | undefined // of the config shown
+  // Re-fetches a query for a revision it does not show yet. The next status often follows at once
+  // with the same revision; it must not restart the re-fetch.
+  const refetcher = (queryKey: QueryKey) => {
+    let requested: number | undefined
+    return (revision: number) => {
+      if (revision === requested && queryClient.isFetching({ queryKey })) return
+      requested = revision
+      void queryClient.invalidateQueries({ queryKey })
+    }
+  }
+  const refetchLists = refetcher(queryKey)
+  const refetchConfig = refetcher(configKey)
+
+  // REF-2: every event replaces the status. REF-3: lists and config are re-fetched only for a new revision.
   const apply = (status: DashboardStatus) => {
-    // The config is re-fetched only when it changed, in another tab for one.
-    if (configRevision !== undefined && configRevision !== status.configRevision)
-      void queryClient.invalidateQueries({ queryKey: getGetConfigQueryKey() })
-    configRevision = status.configRevision
+    const config = queryClient.getQueryData<Config>(configKey)
+    if (config?.revision !== status.configRevision) refetchConfig(status.configRevision)
 
     const shown = queryClient.getQueryData<Dashboard>(queryKey)
     if (shown) {
@@ -38,11 +49,7 @@ export const useDashboard = () => {
         revision: shown.revision,
       })
     }
-    if (shown?.revision === status.revision) return
-    // The next status often follows at once with the same revision; it must not restart the re-fetch.
-    if (status.revision === requested && queryClient.isFetching({ queryKey })) return
-    requested = status.revision
-    void queryClient.invalidateQueries({ queryKey })
+    if (shown?.revision !== status.revision) refetchLists(status.revision)
   }
 
   const listen = async (signal: AbortSignal) => {

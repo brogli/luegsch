@@ -371,6 +371,13 @@ func TestEvents_REF2_REF3(t *testing.T) {
 	if d.Revision != me.Revision || d.ConfigRevision != me.ConfigRevision {
 		t.Errorf("dashboard revisions %d and %d, stream revisions %d and %d", d.Revision, d.ConfigRevision, me.Revision, me.ConfigRevision)
 	}
+	var c oas.Config
+	if err := json.Unmarshal(do(h, "GET", "127.0.0.1:8484", "/api/config", "").Body.Bytes(), &c); err != nil {
+		t.Fatal(err)
+	}
+	if c.Revision.Value != me.ConfigRevision {
+		t.Errorf("config revision %d, stream config revision %d", c.Revision.Value, me.ConfigRevision)
+	}
 }
 
 // A dashboard that outlives a restart must not take the new run's lists for the ones it already shows.

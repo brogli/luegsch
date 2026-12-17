@@ -7,8 +7,8 @@ import (
 	"luegsch/poller"
 )
 
-func apiConfig(c config.Config) oas.Config {
-	out := oas.Config{Username: c.Username, PollingIntervalSeconds: c.PollingIntervalSeconds, Repos: c.Repos}
+func apiConfig(c config.Config, revision int) oas.Config {
+	out := oas.Config{Username: c.Username, PollingIntervalSeconds: c.PollingIntervalSeconds, Repos: c.Repos, Revision: oas.NewOptInt(revision)}
 	for _, l := range c.Lists {
 		al := oas.List{Name: l.Name}
 		for _, g := range l.Groups {
