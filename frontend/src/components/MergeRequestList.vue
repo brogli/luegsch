@@ -10,18 +10,19 @@ import Message from 'openvue/message'
 import Column from 'openvue/column'
 import DataTable, { type DataTableRowClickEvent } from 'openvue/datatable'
 import Tag from 'openvue/tag'
-import {
-  useGetConfig,
-  usePutConfig,
-  type List,
-  type ListResult,
-  type MergeRequest,
-} from '@/api/generated/api'
+import { useGetConfig, usePutConfig, type List, type MergeRequest } from '@/api/generated/api'
 import ConditionChips from './ConditionChips.vue'
 import TimeAgo from './TimeAgo.vue'
 
 const { t, te } = useI18n()
-const props = defineProps<{ list: ListResult; index: number; loading: boolean; isNew?: boolean }>()
+// Separate props: one object prop would be new on every render and re-render the whole table.
+const props = defineProps<{
+  name: string
+  mergeRequests: MergeRequest[]
+  index: number
+  loading: boolean
+  isNew?: boolean
+}>()
 const emit = defineEmits<{ done: [] }>()
 
 // MR-15, MR-16: edit one list in place; saving PUTs the whole config with that list replaced.
@@ -58,7 +59,7 @@ const save = () => {
 }
 const remove = () => {
   if (props.isNew) return stop()
-  if (confirm(t('list.confirmRemove', { name: props.list.name })))
+  if (confirm(t('list.confirmRemove', { name: props.name })))
     put(config.value!.lists.filter((_, i) => i !== props.index))
 }
 
@@ -98,8 +99,8 @@ const open = (e: DataTableRowClickEvent<MergeRequest>) =>
               :size="draft.name.length || t('list.name').length"
               class="field-sizing-content border-b border-dashed border-surface-400 outline-none focus:border-primary"
             />
-            <span v-else class="border-b border-transparent">{{ list.name }}</span>
-            <Badge :value="list.mergeRequests.length" severity="secondary" />
+            <span v-else class="border-b border-transparent">{{ name }}</span>
+            <Badge :value="mergeRequests.length" severity="secondary" />
             <ProgressSpinner v-if="loading" class="!m-0 !size-4" :aria-label="t('list.loading')" />
           </h2>
           <ConditionChips
@@ -127,7 +128,7 @@ const open = (e: DataTableRowClickEvent<MergeRequest>) =>
       </div>
     </template>
     <!-- rows arrive sorted (MR-5); no sortable columns -->
-    <DataTable :value="list.mergeRequests" data-key="webUrl" row-hover @row-click="open">
+    <DataTable :value="mergeRequests" data-key="webUrl" row-hover @row-click="open">
       <template #empty>{{ t('list.empty') }}</template>
       <Column :header="t('columns.title')">
         <template #body="{ data }">

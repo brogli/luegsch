@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import OpenVue from 'openvue/config'
-import type { Config, Dashboard, MergeRequest, RepoStatus } from '@/api/generated/api'
+import type {
+  Config,
+  Dashboard,
+  DashboardStatus,
+  MergeRequest,
+  RepoStatus,
+} from '@/api/generated/api'
+import { queryClientConfig } from '@/api/queryClient'
 import DashboardPage from '../DashboardPage.vue'
 
 const mr: MergeRequest = {
@@ -20,6 +27,8 @@ const mr: MergeRequest = {
 }
 
 const dashboard = (overrides: Partial<Dashboard> = {}): Dashboard => ({
+  revision: 1,
+  configRevision: 1,
   version: '1.2.3-abc',
   glabError: null,
   discoveryError: null,
@@ -32,6 +41,7 @@ const dashboard = (overrides: Partial<Dashboard> = {}): Dashboard => ({
 })
 
 const config: Config = {
+  revision: 1,
   username: '',
   pollingIntervalSeconds: 60,
   repos: ['group/app'],
@@ -43,23 +53,51 @@ const config: Config = {
   ],
 }
 
+// A fake event stream; the test pushes statuses into it.
+const eventStream = () => {
+  let controller!: ReadableStreamDefaultController<Uint8Array>
+  const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) })
+  return {
+    response: new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }),
+    push: (status: DashboardStatus) =>
+      controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(status)}\n\n`)),
+  }
+}
+
+// body is the dashboard, or a function that answers each fetch of it.
 const mountWith = async (
-  body: Dashboard,
+  body: Dashboard | (() => Promise<Response>),
   putResponse: Response = Response.json(config),
   cfg: Config = config,
 ) => {
+  // One entry per connection to the event stream, newest last.
+  const streams: (ReturnType<typeof eventStream> & { signal: AbortSignal })[] = []
   const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
-    async (url, init) =>
-      init?.method === 'PUT' ? putResponse : Response.json(url.includes('config') ? cfg : body),
+    async (url, init) => {
+      if (url.includes('events')) {
+        const stream = { ...eventStream(), signal: init!.signal! }
+        streams.push(stream)
+        return stream.response
+      }
+      if (init?.method === 'PUT') return putResponse
+      if (url.includes('config')) return Response.json(cfg)
+      return typeof body === 'function' ? body() : Response.json(body)
+    },
   )
   vi.stubGlobal('fetch', fetchMock)
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const queryClient = new QueryClient(queryClientConfig)
   const wrapper = mount(DashboardPage, {
     attachTo: document.body,
     global: { plugins: [OpenVue, [VueQueryPlugin, { queryClient }]] },
   })
   await flushPromises()
-  return Object.assign(wrapper, { fetchMock })
+  const dashboardFetches = () => fetchMock.mock.calls.filter(([url]) => url.includes('dashboard'))
+  return Object.assign(wrapper, { fetchMock, streams, dashboardFetches })
+}
+
+const setVisibility = (state: DocumentVisibilityState) => {
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state)
+  document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
 }
 
 const click = (w: Awaited<ReturnType<typeof mountWith>>, label: string) =>
@@ -75,7 +113,132 @@ const putBody = (w: Awaited<ReturnType<typeof mountWith>>) =>
 describe('DashboardPage', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
     document.body.innerHTML = ''
+  })
+  // Registered last, so it runs first: a mounted dashboard keeps listening to the event stream.
+  enableAutoUnmount(afterEach)
+
+  it('loads the config once (REF-3)', async () => {
+    const wrapper = await mountWith(dashboard())
+    expect(wrapper.fetchMock.mock.calls.filter(([url]) => url.includes('config'))).toHaveLength(1)
+  })
+
+  it('shows a pushed status without re-fetching the lists (REF-2, REF-3)', async () => {
+    const wrapper = await mountWith(dashboard())
+    wrapper.streams[0]!.push({
+      ...dashboard(),
+      status: { kind: 'polling', repo: 'group/app', at: '2026-12-16T08:00:00Z' },
+      glabError: 'glab not authenticated',
+    })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Polling group/app…'))
+    expect(wrapper.text()).toContain('glab not authenticated')
+    expect(wrapper.text()).toContain('Fix login')
+    expect(wrapper.dashboardFetches()).toHaveLength(1)
+  })
+
+  it('re-fetches the lists when the pushed revision is new (REF-3)', async () => {
+    const wrapper = await mountWith(dashboard())
+    const changed = dashboard({
+      revision: 2,
+      lists: [{ name: 'To review', mergeRequests: [{ ...mr, title: 'Fix logout' }] }],
+    })
+    wrapper.fetchMock.mockImplementation(async (url) =>
+      Response.json(url.includes('config') ? config : changed),
+    )
+    const configFetches = () =>
+      wrapper.fetchMock.mock.calls.filter(([url]) => url.includes('config')).length
+    const before = configFetches()
+    wrapper.streams[0]!.push(changed)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Fix logout'))
+    expect(wrapper.dashboardFetches()).toHaveLength(2)
+    expect(configFetches()).toBe(before) // the config did not change
+    wrapper.streams[0]!.push(changed) // the lists shown are of this revision now
+    await flushPromises()
+    expect(wrapper.dashboardFetches()).toHaveLength(2)
+  })
+
+  it('does not restart a re-fetch when a status of the same revision follows (REF-3)', async () => {
+    const wrapper = await mountWith(dashboard())
+    const changed = dashboard({
+      revision: 2,
+      lists: [{ name: 'To review', mergeRequests: [{ ...mr, title: 'Fix logout' }] }],
+    })
+    let answer!: (res: Response) => void
+    wrapper.fetchMock.mockImplementation(async (url) =>
+      url.includes('config')
+        ? Response.json(config)
+        : new Promise<Response>((resolve) => (answer = resolve)),
+    )
+    wrapper.streams[0]!.push(changed)
+    await vi.waitFor(() => expect(wrapper.dashboardFetches()).toHaveLength(2))
+    wrapper.streams[0]!.push({
+      ...changed,
+      status: { kind: 'polling', repo: 'group/app', at: '2026-12-16T08:00:00Z' },
+    })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Polling group/app…'))
+    expect(wrapper.dashboardFetches()).toHaveLength(2)
+    answer(Response.json(changed))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Fix logout'))
+  })
+
+  // Also when it was added before this dashboard's first status: the config tells its own revision.
+  it('shows a list that another tab added (REF-2, REF-4)', async () => {
+    const wrapper = await mountWith(dashboard())
+    const lists = [...config.lists, { ...config.lists[0]!, name: 'Mine' }]
+    const changed = dashboard({
+      revision: 2,
+      configRevision: 2,
+      lists: [
+        ...dashboard().lists,
+        { name: 'Mine', mergeRequests: [{ ...mr, title: 'Fix logout' }] },
+      ],
+    })
+    wrapper.fetchMock.mockImplementation(async (url) =>
+      Response.json(url.includes('config') ? { ...config, lists, revision: 2 } : changed),
+    )
+    wrapper.streams[0]!.push(changed)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Fix logout'))
+    expect(wrapper.text()).toContain('Mine')
+  })
+
+  it('holds no connection while hidden and reconnects when shown (REF-4)', async () => {
+    const wrapper = await mountWith(dashboard())
+    expect(wrapper.streams).toHaveLength(1)
+    setVisibility('hidden')
+    await flushPromises()
+    expect(wrapper.streams[0]!.signal.aborted).toBe(true)
+    expect(wrapper.streams).toHaveLength(1)
+    setVisibility('visible')
+    await vi.waitFor(() => expect(wrapper.streams).toHaveLength(2))
+    expect(wrapper.streams[1]!.signal.aborted).toBe(false)
+    await flushPromises()
+    expect(wrapper.dashboardFetches()).toHaveLength(1) // REF-3: being shown again is no change
+  })
+
+  it('loads the lists once when the first status arrives before them (REF-3)', async () => {
+    const answers: ((res: Response) => void)[] = []
+    const wrapper = await mountWith(() => new Promise((answer) => answers.push(answer)))
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    wrapper.streams[0]!.push(dashboard())
+    await vi.waitFor(() => expect(invalidate).toHaveBeenCalled()) // the status was first
+    answers.forEach((answer) => answer(Response.json(dashboard())))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Fix login'))
+    expect(wrapper.dashboardFetches()).toHaveLength(1)
+  })
+
+  it('shows a banner when the event stream cannot connect (REF-2)', async () => {
+    vi.stubGlobal('fetch', async (url: string) =>
+      url.includes('events')
+        ? new Response('', { status: 502, statusText: 'Bad Gateway' })
+        : Response.json(url.includes('config') ? config : dashboard()),
+    )
+    const wrapper = mount(DashboardPage, {
+      global: {
+        plugins: [OpenVue, [VueQueryPlugin, { queryClient: new QueryClient(queryClientConfig) }]],
+      },
+    })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Backend request failed: Bad Gateway'))
   })
 
   it('shows each list with its name, MR count and row fields (MR-1, MR-3, MR-4)', async () => {

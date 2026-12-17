@@ -60,7 +60,7 @@ func run() error {
 		defer cancel()
 		return glab.Discover(ctx, me)
 	}
-	p := poller.New(fetch, discover, cfg.RepoPaths(), cfg.PollingInterval())
+	p := poller.New(fetch, discover, func() { s.Changed() }, cfg.RepoPaths(), cfg.PollingInterval())
 	s = server.New(*configPath, cfg, p, glab, version)
 	s.CheckGlab(context.Background()) // know "me" before the first request (ARCH-6)
 	handler, err := server.Handler(s, cfg.Port, web.Handler())
@@ -79,7 +79,12 @@ func run() error {
 	go p.Run(ctx)
 	go s.Run(ctx)
 
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		// Requests end with ctx, so an open event stream (REF-2) does not hold up the shutdown.
+		BaseContext: func(net.Listener) context.Context { return ctx },
+	}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 	select {

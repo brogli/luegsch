@@ -22,6 +22,14 @@ describe('customFetch (API-4)', () => {
     await expect(customFetch('/api/x', {})).rejects.toEqual({ title: 'Bad Gateway', status: 502 })
   })
 
+  it('hands an event stream to the caller unparsed', async () => {
+    const stream = new Response('data: {}\n\n', {
+      headers: { 'Content-Type': 'text/event-stream' },
+    })
+    stubFetch(async () => stream)
+    await expect(customFetch('/api/events', {})).resolves.toBe(stream)
+  })
+
   it('rejects with a problem when the network fails', async () => {
     stubFetch(() => Promise.reject(new TypeError('fetch failed')))
     await expect(customFetch('/api/x', {})).rejects.toMatchObject({ status: 0 })

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"strconv"
 	"sync"
 	"time"
@@ -45,16 +46,23 @@ type Server struct {
 	cli    Glab
 	ver    string
 
-	mu       sync.Mutex
-	cfg      config.Config
-	glabUser string
-	glabHost string // "": unknown
-	glabErr  error
+	mu             sync.Mutex
+	cfg            config.Config
+	glabUser       string
+	glabHost       string // "": unknown
+	glabErr        error
+	revision       int // grows whenever the lists config or "me" changed, and with every start (REF-3)
+	configRevision int // grows whenever the config changed, and with every start
+
+	streamsMu sync.Mutex
+	streams   map[chan struct{}]struct{} // one per open event stream (REF-2)
 }
 
 // New serves cfg, which was loaded from path. version is shown in the dashboard (VER-3).
 func New(path string, cfg config.Config, p Poller, glab Glab, version string) *Server {
-	return &Server{path: path, cfg: cfg, poller: p, cli: glab, ver: version}
+	// The revisions start at the start time, so they do not repeat after a restart (REF-3).
+	started := int(time.Now().Unix())
+	return &Server{path: path, cfg: cfg, poller: p, cli: glab, ver: version, revision: started, configRevision: started, streams: map[chan struct{}]struct{}{}}
 }
 
 // Handler routes /api to the API and everything else to static.
@@ -86,30 +94,69 @@ func Handler(s *Server, port int, static http.Handler) (http.Handler, error) {
 
 func (s *Server) GetDashboard(ctx context.Context) (*oas.Dashboard, error) {
 	snap := s.poller.Snapshot()
-	cfg := s.config()
-	me, glabErr := s.meAndGlabErr()
-
-	d := &oas.Dashboard{Version: s.ver, GlabError: oas.NilString{Null: true}, DiscoveryError: oas.NilString{Null: true}, Status: oas.NilStatusEvent{Null: true}}
-	if glabErr != nil {
-		d.GlabError = oas.NewNilString(glabErr.Error())
+	st := s.state()
+	status := dashboardStatus(snap, st)
+	d := &oas.Dashboard{
+		Revision:       status.Revision,
+		ConfigRevision: status.ConfigRevision,
+		GlabError:      status.GlabError,
+		DiscoveryError: status.DiscoveryError,
+		Status:         status.Status,
+		Repos:          status.Repos,
+		Version:        s.ver,
 	}
-	if snap.DiscoveryErr != nil {
-		d.DiscoveryError = oas.NewNilString(snap.DiscoveryErr.Error())
-	}
-	if snap.Event != nil {
-		d.Status = oas.NewNilStatusEvent(statusEvent(*snap.Event))
-	}
-	for _, st := range snap.Statuses {
-		d.Repos = append(d.Repos, repoStatus(st))
-	}
-	for _, l := range cfg.Lists {
-		d.Lists = append(d.Lists, oas.ListResult{Name: l.Name, MergeRequests: mergeRequests(lists.Evaluate(l, snap.MRs, me))})
+	for _, l := range st.cfg.Lists {
+		d.Lists = append(d.Lists, oas.ListResult{Name: l.Name, MergeRequests: mergeRequests(lists.Evaluate(l, snap.MRs, st.me))})
 	}
 	return d, nil
 }
 
+// GetEvents pushes the dashboard status on connect and after every change (REF-2).
+func (s *Server) GetEvents(context.Context) (*oas.GetEventsOK, error) {
+	return &oas.GetEventsOK{Events: func(ctx context.Context, out oas.GetEventsOKSender) error {
+		changed, stop := s.listen() // before the first read, so no change is missed
+		defer stop()
+		for {
+			status := dashboardStatus(s.poller.Snapshot(), s.state())
+			if err := out.Send(ctx, oas.GetEventsOKEvent{Data: status}); err != nil {
+				return err
+			}
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-changed:
+			}
+		}
+	}}, nil
+}
+
+// Changed wakes the open event streams (REF-2). Call it after any change the dashboard shows.
+func (s *Server) Changed() {
+	s.streamsMu.Lock()
+	defer s.streamsMu.Unlock()
+	for ch := range s.streams {
+		select {
+		case ch <- struct{}{}:
+		default: // already woken
+		}
+	}
+}
+
+func (s *Server) listen() (changed <-chan struct{}, stop func()) {
+	ch := make(chan struct{}, 1)
+	s.streamsMu.Lock()
+	defer s.streamsMu.Unlock()
+	s.streams[ch] = struct{}{}
+	return ch, func() {
+		s.streamsMu.Lock()
+		defer s.streamsMu.Unlock()
+		delete(s.streams, ch)
+	}
+}
+
 func (s *Server) GetConfig(context.Context) (*oas.Config, error) {
-	c := apiConfig(s.config())
+	st := s.state()
+	c := apiConfig(st.cfg, st.configRevision)
 	return &c, nil
 }
 
@@ -127,12 +174,19 @@ func (s *Server) PutConfig(ctx context.Context, req *oas.Config) (*oas.Config, e
 		return nil, err
 	}
 	usernameChanged := cfg.Username != s.cfg.Username
+	if usernameChanged || !reflect.DeepEqual(cfg.Lists, s.cfg.Lists) {
+		s.revision++
+	}
+	if !reflect.DeepEqual(cfg, s.cfg) {
+		s.configRevision++
+	}
 	s.cfg = cfg
+	s.Changed()
 	if usernameChanged {
 		s.poller.Rediscover() // "me" changed (ARCH-6)
 	}
 	s.poller.Reconfigure(cfg.RepoPaths(), cfg.PollingInterval())
-	c := apiConfig(cfg)
+	c := apiConfig(cfg, s.configRevision)
 	return &c, nil
 }
 
@@ -187,12 +241,6 @@ func (s *Server) NewError(_ context.Context, err error) *oas.ProblemStatusCode {
 // invalidError marks input the client must fix.
 type invalidError struct{ error }
 
-func (s *Server) config() config.Config {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.cfg
-}
-
 // Me returns "me": the configured username, else glab's authenticated user (ARCH-6).
 func (s *Server) Me() (string, error) {
 	s.mu.Lock()
@@ -203,21 +251,30 @@ func (s *Server) Me() (string, error) {
 	return s.glabUser, s.glabErr
 }
 
-// meAndGlabErr returns "me" and glab's last check error in one read.
-func (s *Server) meAndGlabErr() (string, error) {
+// state is one consistent read of what the dashboard needs from the server.
+type state struct {
+	cfg            config.Config
+	me             string // ARCH-6
+	glabErr        error  // glab's last check error
+	revision       int
+	configRevision int
+}
+
+func (s *Server) state() state {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.cfg.Username != "" {
-		return s.cfg.Username, s.glabErr
+	st := state{cfg: s.cfg, me: s.cfg.Username, glabErr: s.glabErr, revision: s.revision, configRevision: s.configRevision}
+	if st.me == "" {
+		st.me = s.glabUser
 	}
-	return s.glabUser, s.glabErr
+	return st
 }
 
 // Run rechecks glab's authenticated user until ctx ends. Call CheckGlab first so the user is known before serving.
 func (s *Server) Run(ctx context.Context) {
 	for {
 		delay := glabOKInterval
-		if _, err := s.meAndGlabErr(); err != nil {
+		if s.state().glabErr != nil {
 			delay = glabRetryInterval
 		}
 		select {
@@ -238,9 +295,13 @@ func (s *Server) CheckGlab(ctx context.Context) {
 	if err == nil {
 		host, _ = s.cli.Host(ctx) // on failure the host stays unknown
 	}
+	defer s.Changed() // the banner (ERR-1) or "me" may have changed; deferred first, so it runs after the unlock
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err == nil {
+		if user != s.glabUser {
+			s.revision++
+		}
 		s.glabUser = user
 		if host != "" {
 			s.glabHost = host

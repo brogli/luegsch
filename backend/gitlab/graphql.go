@@ -2,10 +2,13 @@ package gitlab
 
 import (
 	"errors"
+	"slices"
 	"time"
 )
 
-// mrQuery is paged by glab via $endCursor. Pages above ~20 MRs time out on large projects.
+// mrQuery is paged by glab via $endCursor. It asks for comments only, as one flat list per MR: the
+// discussions connection is several times slower and counts system notes against its page size.
+// Pages above ~20 MRs timed out on large projects with discussions; larger pages are untried since.
 const mrQuery = `query($path: ID!, $endCursor: String) {
   project(fullPath: $path) {
     mergeRequests(state: opened, first: 20, after: $endCursor) {
@@ -16,14 +19,11 @@ const mrQuery = `query($path: ID!, $endCursor: String) {
         reviewers(first: 100) { nodes { username mergeRequestInteraction { reviewState } } }
         approvedBy(first: 100) { nodes { username } }
         headPipeline { status }
-        discussions(first: 100) {
+        notes(filter: ONLY_COMMENTS, first: 100) {
           pageInfo { hasNextPage }
           nodes {
-            resolvable resolved
-            notes(first: 100) {
-              pageInfo { hasNextPage }
-              nodes { system body created_at: createdAt author { username } }
-            }
+            system body created_at: createdAt author { username }
+            discussion { id resolvable resolved }
           }
         }
       }
@@ -59,32 +59,40 @@ type mrNode struct {
 	Reviewers           reviewers
 	ApprovedBy          users
 	HeadPipeline        struct{ Status string }
-	Discussions         discussionConn
+	Notes               noteConn
 }
 
-type discussionConn struct {
+type noteConn struct {
 	PageInfo pageInfo
 	Nodes    []struct {
-		Resolvable bool
-		Resolved   bool
-		Notes      struct {
-			PageInfo pageInfo
-			Nodes    []note
+		note
+		Discussion struct {
+			ID         string
+			Resolvable bool
+			Resolved   bool
 		}
 	}
 }
 
-// complete returns the discussions, or false if more discussions or notes exist than were fetched.
-func (dc discussionConn) complete() ([]discussion, bool) {
-	if dc.PageInfo.HasNextPage {
+// complete groups the notes into their discussions, or returns false if more notes exist than were fetched.
+func (nc noteConn) complete() ([]discussion, bool) {
+	if nc.PageInfo.HasNextPage {
 		return nil, false
 	}
-	ds := make([]discussion, len(dc.Nodes))
-	for i, d := range dc.Nodes {
-		if d.Notes.PageInfo.HasNextPage {
-			return nil, false
+	var ds []discussion
+	index := map[string]int{}
+	for _, n := range nc.Nodes {
+		i, ok := index[n.Discussion.ID]
+		if !ok {
+			i = len(ds)
+			index[n.Discussion.ID] = i
+			ds = append(ds, discussion{Resolvable: n.Discussion.Resolvable, Resolved: n.Discussion.Resolved})
 		}
-		ds[i] = discussion{Resolvable: d.Resolvable, Resolved: d.Resolved, Notes: d.Notes.Nodes}
+		ds[i].Notes = append(ds[i].Notes, n.note)
+	}
+	for i := range ds {
+		// awaiting_reply_from reads the last comment, so order them whatever GitLab sent.
+		slices.SortStableFunc(ds[i].Notes, func(a, b note) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	}
 	return ds, true
 }
@@ -129,7 +137,7 @@ func (u users) usernames() []string {
 	return names
 }
 
-// discussion is the REST shape, also used as the common form of GraphQL discussions.
+// discussion is the REST shape, also the common form the GraphQL notes are grouped into.
 type discussion struct {
 	Resolvable bool
 	Resolved   bool

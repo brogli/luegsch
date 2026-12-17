@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"luegsch/config"
@@ -22,6 +25,7 @@ type fakePoller struct {
 	mrs          []gitlab.MergeRequest
 	repos        []string
 	rediscovered int
+	revision     int
 }
 
 type fakeGlab struct {
@@ -39,6 +43,7 @@ func (f *fakePoller) Snapshot() poller.Snapshot {
 		Statuses:     []poller.RepoStatus{{Name: "g/p", Source: poller.Discovered, LastUpdated: time.Now()}},
 		Event:        &poller.Event{Kind: poller.Polled, Repo: "g/p", At: time.Now()},
 		DiscoveryErr: errors.New("discovery boom"),
+		Revision:     f.revision,
 	}
 }
 
@@ -227,9 +232,12 @@ func TestDISC2_ARCH6_RediscoverOnGlabRecoveryAndUsernameChange(t *testing.T) {
 	}
 }
 
-type flakyGlab struct{ err error }
+type flakyGlab struct {
+	err  error
+	user string // "me" if empty
+}
 
-func (f *flakyGlab) User(context.Context) (string, error) { return "me", f.err }
+func (f *flakyGlab) User(context.Context) (string, error) { return cmp.Or(f.user, "me"), f.err }
 func (f *flakyGlab) Host(context.Context) (string, error) { return "gitlab.com", nil }
 
 func TestMR17_ARCH7_RepoHostBlocksPolling(t *testing.T) {
@@ -262,4 +270,131 @@ func TestMR17_PutConfigAcceptsReposWhileHostUnknown(t *testing.T) {
 	if err := s.CheckRepoHost("g/p"); err == nil {
 		t.Error("polling allowed while the host is unknown")
 	}
+}
+
+// The stream sends the status on connect and after every change; its revision moves only
+// when the lists may have changed, and matches the dashboard's.
+func TestEvents_REF2_REF3(t *testing.T) {
+	p := &fakePoller{revision: 5}
+	cli := &flakyGlab{}
+	s := New(filepath.Join(t.TempDir(), "config.toml"), config.Default(), p, cli, "v")
+	s.CheckGlab(context.Background())
+	h, err := Handler(s, 8484, http.NotFoundHandler())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/events", nil)
+	req.Host = "127.0.0.1:8484" // SEC-1
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if ct := res.Header.Get("Content-Type"); ct != "text/event-stream" {
+		t.Fatalf("status %d, content type %q", res.StatusCode, ct)
+	}
+	lines := bufio.NewScanner(res.Body)
+	next := func() oas.DashboardStatus {
+		t.Helper()
+		for lines.Scan() {
+			data, ok := strings.CutPrefix(lines.Text(), "data:")
+			if !ok {
+				continue // blank lines and keep-alive comments
+			}
+			var st oas.DashboardStatus
+			if err := json.Unmarshal([]byte(data), &st); err != nil {
+				t.Fatalf("%v: %s", err, data)
+			}
+			return st
+		}
+		t.Fatalf("stream ended: %v", lines.Err())
+		return oas.DashboardStatus{}
+	}
+
+	first := next()
+	if first.Status.Null || first.Status.Value.Repo.Value != "g/p" || first.DiscoveryError.Null || !first.GlabError.Null || len(first.Repos) != 1 {
+		t.Errorf("status on connect: %+v", first)
+	}
+
+	cli.err = errors.New("glab: boom") // a banner appears (ERR-1): pushed, lists untouched
+	s.CheckGlab(context.Background())
+	if got := next(); got.GlabError.Null || got.Revision != first.Revision || got.ConfigRevision != first.ConfigRevision {
+		t.Errorf("after a glab error: %+v, want the error and the revisions of %+v", got, first)
+	}
+
+	p.revision++ // the poller saw MRs change
+	s.Changed()
+	polled := next()
+	if polled.Revision <= first.Revision || polled.ConfigRevision != first.ConfigRevision {
+		t.Errorf("after the MRs changed: %+v, want a revision above %d and config revision %d", polled, first.Revision, first.ConfigRevision)
+	}
+
+	if _, err := s.PutConfig(context.Background(), &oas.Config{PollingIntervalSeconds: 60, Lists: []oas.List{}}); err != nil {
+		t.Fatal(err)
+	}
+	saved := next()
+	if saved.Revision <= polled.Revision || saved.ConfigRevision <= polled.ConfigRevision {
+		t.Errorf("after the lists were edited: %+v, want both revisions above those of %+v", saved, polled)
+	}
+
+	if _, err := s.PutConfig(context.Background(), &oas.Config{PollingIntervalSeconds: 30, Lists: []oas.List{}}); err != nil {
+		t.Fatal(err)
+	}
+	interval := next()
+	if interval.Revision != saved.Revision || interval.ConfigRevision <= saved.ConfigRevision {
+		t.Errorf("after a save that left the lists alone: %+v, want revision %d and a config revision above %d", interval, saved.Revision, saved.ConfigRevision)
+	}
+
+	if _, err := s.PutConfig(context.Background(), &oas.Config{PollingIntervalSeconds: 30, Lists: []oas.List{}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := next(); got.ConfigRevision != interval.ConfigRevision {
+		t.Errorf("config revision %d -> %d after a save that changed nothing", interval.ConfigRevision, got.ConfigRevision)
+	}
+
+	cli.err, cli.user = nil, "someone-else" // "me" changed (ARCH-6)
+	s.CheckGlab(context.Background())
+	me := next()
+	if me.Revision <= saved.Revision || !me.GlabError.Null {
+		t.Errorf("after \"me\" changed: %+v, want a revision above %d", me, saved.Revision)
+	}
+
+	var d oas.Dashboard
+	if err := json.Unmarshal(do(h, "GET", "127.0.0.1:8484", "/api/dashboard", "").Body.Bytes(), &d); err != nil {
+		t.Fatal(err)
+	}
+	if d.Revision != me.Revision || d.ConfigRevision != me.ConfigRevision {
+		t.Errorf("dashboard revisions %d and %d, stream revisions %d and %d", d.Revision, d.ConfigRevision, me.Revision, me.ConfigRevision)
+	}
+	var c oas.Config
+	if err := json.Unmarshal(do(h, "GET", "127.0.0.1:8484", "/api/config", "").Body.Bytes(), &c); err != nil {
+		t.Fatal(err)
+	}
+	if c.Revision.Value != me.ConfigRevision {
+		t.Errorf("config revision %d, stream config revision %d", c.Revision.Value, me.ConfigRevision)
+	}
+}
+
+// A dashboard that outlives a restart must not take the new run's lists for the ones it already shows.
+func TestREF3_RevisionDoesNotRepeatAfterRestart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		revision := func() int {
+			s := New("", config.Default(), &fakePoller{revision: 5}, fakeGlab{user: "me"}, "v")
+			d, err := s.GetDashboard(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			return d.Revision
+		}
+		before := revision()
+		time.Sleep(time.Second)
+		if after := revision(); after <= before {
+			t.Errorf("revision %d before the restart, %d after", before, after)
+		}
+	})
 }

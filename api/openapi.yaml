@@ -14,6 +14,17 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Dashboard" }
         default: { $ref: "#/components/responses/Problem" }
+  /api/events:
+    get:
+      operationId: getEvents
+      summary: Pushes the dashboard status, once on connect and again on every change (REF-2).
+      responses:
+        "200":
+          description: An event stream. The data of each event is a DashboardStatus.
+          content:
+            text/event-stream:
+              schema: { $ref: "#/components/schemas/DashboardStatus" }
+        default: { $ref: "#/components/responses/Problem" }
   /api/config:
     get:
       operationId: getConfig
@@ -74,6 +85,10 @@ components:
         lists:
           type: array
           items: { $ref: "#/components/schemas/List" }
+        revision:
+          type: integer
+          readOnly: true
+          description: The config revision of this config; compare with DashboardStatus.configRevision.
     List:
       type: object
       required: [name, groups]
@@ -120,12 +135,28 @@ components:
           minimum: 0
           description: For approvals_at_least.
     Dashboard:
+      allOf:
+        - $ref: "#/components/schemas/DashboardStatus"
+        - type: object
+          required: [version, lists]
+          properties:
+            version:
+              type: string
+              description: App version as x.y.z-shorthash, plus -dirty for uncommitted builds (VER-3).
+            lists:
+              type: array
+              items: { $ref: "#/components/schemas/ListResult" }
+    DashboardStatus:
+      description: The dashboard without its lists.
       type: object
-      required: [version, glabError, discoveryError, status, repos, lists]
+      required: [revision, configRevision, glabError, discoveryError, status, repos]
       properties:
-        version:
-          type: string
-          description: App version as x.y.z-shorthash, plus -dirty for uncommitted builds (VER-3).
+        revision:
+          type: integer
+          description: Changes whenever the lists may have changed. The lists are re-fetched only then (REF-3).
+        configRevision:
+          type: integer
+          description: Changes whenever the config changed. The config is re-fetched only then.
         glabError:
           type: [string, "null"]
           description: Set when glab is missing or not authenticated.
@@ -141,9 +172,6 @@ components:
           description: The polled repos.
           type: array
           items: { $ref: "#/components/schemas/RepoStatus" }
-        lists:
-          type: array
-          items: { $ref: "#/components/schemas/ListResult" }
     StatusEvent:
       type: object
       required: [kind, repo, at]

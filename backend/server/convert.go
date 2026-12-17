@@ -7,8 +7,8 @@ import (
 	"luegsch/poller"
 )
 
-func apiConfig(c config.Config) oas.Config {
-	out := oas.Config{Username: c.Username, PollingIntervalSeconds: c.PollingIntervalSeconds, Repos: c.Repos}
+func apiConfig(c config.Config, revision int) oas.Config {
+	out := oas.Config{Username: c.Username, PollingIntervalSeconds: c.PollingIntervalSeconds, Repos: c.Repos, Revision: oas.NewOptInt(revision)}
 	for _, l := range c.Lists {
 		al := oas.List{Name: l.Name}
 		for _, g := range l.Groups {
@@ -57,6 +57,30 @@ func withEditable(c config.Config, req *oas.Config) config.Config {
 		c.Lists = append(c.Lists, l)
 	}
 	return c
+}
+
+// dashboardStatus is the dashboard without its lists.
+func dashboardStatus(snap poller.Snapshot, st state) oas.DashboardStatus {
+	d := oas.DashboardStatus{
+		Revision:       snap.Revision + st.revision, // both only grow, so their sum changes when either does
+		ConfigRevision: st.configRevision,
+		GlabError:      oas.NilString{Null: true},
+		DiscoveryError: oas.NilString{Null: true},
+		Status:         oas.NilStatusEvent{Null: true},
+	}
+	if st.glabErr != nil {
+		d.GlabError = oas.NewNilString(st.glabErr.Error())
+	}
+	if snap.DiscoveryErr != nil {
+		d.DiscoveryError = oas.NewNilString(snap.DiscoveryErr.Error())
+	}
+	if snap.Event != nil {
+		d.Status = oas.NewNilStatusEvent(statusEvent(*snap.Event))
+	}
+	for _, rs := range snap.Statuses {
+		d.Repos = append(d.Repos, repoStatus(rs))
+	}
+	return d
 }
 
 func repoStatus(s poller.RepoStatus) oas.RepoStatus {
