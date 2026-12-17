@@ -21,6 +21,7 @@ export const useDashboard = () => {
   const streamError = shallowRef<Problem>()
 
   // REF-2: every event replaces the status. REF-3: the lists are re-fetched only for a new revision.
+  let requested: number | undefined // the revision whose lists are on their way
   const apply = (status: DashboardStatus) => {
     const shown = queryClient.getQueryData<Dashboard>(queryKey)
     if (shown) {
@@ -32,6 +33,9 @@ export const useDashboard = () => {
       })
     }
     if (shown?.revision === status.revision) return
+    // The next status often follows at once with the same revision; it must not restart the re-fetch.
+    if (status.revision === requested && queryClient.isFetching({ queryKey })) return
+    requested = status.revision
     // The config names the lists, so it is re-fetched with them: another tab may have edited them.
     void queryClient.invalidateQueries(shown ? {} : { queryKey })
   }

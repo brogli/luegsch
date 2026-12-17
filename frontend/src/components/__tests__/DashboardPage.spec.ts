@@ -146,6 +146,30 @@ describe('DashboardPage', () => {
     expect(wrapper.dashboardFetches()).toHaveLength(2)
   })
 
+  it('does not restart a re-fetch when a status of the same revision follows (REF-3)', async () => {
+    const wrapper = await mountWith(dashboard())
+    const changed = dashboard({
+      revision: 2,
+      lists: [{ name: 'To review', mergeRequests: [{ ...mr, title: 'Fix logout' }] }],
+    })
+    let answer!: (res: Response) => void
+    wrapper.fetchMock.mockImplementation(async (url) =>
+      url.includes('config')
+        ? Response.json(config)
+        : new Promise<Response>((resolve) => (answer = resolve)),
+    )
+    wrapper.streams[0]!.push(changed)
+    await vi.waitFor(() => expect(wrapper.dashboardFetches()).toHaveLength(2))
+    wrapper.streams[0]!.push({
+      ...changed,
+      status: { kind: 'polling', repo: 'group/app', at: '2026-12-16T08:00:00Z' },
+    })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Polling group/app…'))
+    expect(wrapper.dashboardFetches()).toHaveLength(2)
+    answer(Response.json(changed))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Fix logout'))
+  })
+
   it('shows a list that another tab added (REF-2, REF-4)', async () => {
     const wrapper = await mountWith(dashboard())
     const lists = [...config.lists, { ...config.lists[0]!, name: 'Mine' }]
