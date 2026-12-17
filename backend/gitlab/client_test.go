@@ -21,22 +21,23 @@ func fakeGlab(t *testing.T, body string) Client {
 	return Client{Bin: bin}
 }
 
-// Two GraphQL pages; !2 has more discussions than fetched, so its threads come from REST.
+// Two GraphQL pages. !1's notes arrive out of order and across two threads; a system note slips through.
+// !2 has more comments than fetched, so its threads come from REST.
 const fetchScript = `case "$*" in
-*graphql*--paginate*) cat <<'EOF'
+*graphql*--paginate*ONLY_COMMENTS*) cat <<'EOF'
 {"data":{"project":{"mergeRequests":{"pageInfo":{"hasNextPage":true,"endCursor":"x"},"nodes":[
  {"iid":"1","title":"One","webUrl":"https://gitlab.example/g/p/-/merge_requests/1","draft":true,"detailedMergeStatus":"MERGEABLE","updatedAt":"2026-12-16T10:00:00Z",
   "author":{"username":"alice"},"reviewers":{"nodes":[{"username":"bob","mergeRequestInteraction":{"reviewState":"REQUESTED_CHANGES"}},{"username":"eve","mergeRequestInteraction":{"reviewState":"UNREVIEWED"}}]},"approvedBy":{"nodes":[{"username":"carol"}]},
   "headPipeline":{"status":"SUCCESS"},
-  "discussions":{"pageInfo":{"hasNextPage":false},"nodes":[
-   {"resolvable":true,"resolved":false,"notes":{"pageInfo":{"hasNextPage":false},"nodes":[
-    {"system":false,"body":"ping @carol, mail a@b.de","author":{"username":"bob"}},{"system":true,"body":"requested review from @eve","author":{"username":"alice"}}]}},
-   {"resolvable":false,"resolved":false,"notes":{"pageInfo":{"hasNextPage":false},"nodes":[
-    {"system":true,"body":"mentioned in issue #2, cc @eve","author":{"username":"alice"}}]}}]}}]}}}}
+  "notes":{"pageInfo":{"hasNextPage":false},"nodes":[
+   {"system":false,"body":"done","created_at":"2026-12-16T09:00:00Z","author":{"username":"alice"},"discussion":{"id":"d1","resolvable":true,"resolved":false}},
+   {"system":false,"body":"lgtm","created_at":"2026-12-16T08:30:00Z","author":{"username":"carol"},"discussion":{"id":"d2","resolvable":false,"resolved":false}},
+   {"system":false,"body":"ping @carol, mail a@b.de","created_at":"2026-12-16T08:00:00Z","author":{"username":"bob"},"discussion":{"id":"d1","resolvable":true,"resolved":false}},
+   {"system":true,"body":"mentioned in issue #2, cc @eve","created_at":"2026-12-16T09:30:00Z","author":{"username":"alice"},"discussion":{"id":"d3","resolvable":false,"resolved":false}}]}}]}}}}
 {"data":{"project":{"mergeRequests":{"pageInfo":{"hasNextPage":false,"endCursor":"y"},"nodes":[
  {"iid":"2","title":"Two","webUrl":"u2","draft":false,"updatedAt":"2026-12-15T10:00:00Z",
   "author":null,"reviewers":{"nodes":[]},"approvedBy":{"nodes":[]},"headPipeline":null,
-  "discussions":{"pageInfo":{"hasNextPage":true},"nodes":[]}}]}}}}
+  "notes":{"pageInfo":{"hasNextPage":true},"nodes":[]}}]}}}}
 EOF
 ;;
 *"--paginate --output ndjson projects/g%2Fp/merge_requests/2/discussions") cat <<'EOF'
@@ -47,8 +48,10 @@ EOF
 *) echo "unexpected args: $*" >&2; exit 2 ;;
 esac`
 
-// ARCH-8, COND-4, requested_changes_by and mergeable facts (COND-2)
+// ARCH-8, COND-4, requested_changes_by and mergeable facts (COND-2).
+// Comments are grouped into their threads and ordered by time (awaiting_reply_from, COND-2).
 func TestFetch(t *testing.T) {
+	at := func(hour, minute int) time.Time { return time.Date(2026, 12, 16, hour, minute, 0, 0, time.UTC) }
 	got, err := fakeGlab(t, fetchScript).Fetch(t.Context(), "g/p")
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +60,10 @@ func TestFetch(t *testing.T) {
 		Repo: "g/p", IID: 1, Title: "One", WebURL: "https://gitlab.example/g/p/-/merge_requests/1", Draft: true,
 		Author: "alice", Reviewers: []string{"bob", "eve"}, ApprovedBy: []string{"carol"}, RequestedChangesBy: []string{"bob"}, Mergeable: true, PipelineStatus: "success",
 		UpdatedAt: time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC),
-		Threads:   []Thread{{Resolvable: true, Comments: []Comment{{Author: "bob", Mentions: []string{"carol"}}}}},
+		Threads: []Thread{
+			{Resolvable: true, Comments: []Comment{{Author: "bob", At: at(8, 0), Mentions: []string{"carol"}}, {Author: "alice", At: at(9, 0)}}},
+			{Comments: []Comment{{Author: "carol", At: at(8, 30)}}},
+		},
 	}, {
 		Repo: "g/p", IID: 2, Title: "Two", WebURL: "u2",
 		UpdatedAt: time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC),

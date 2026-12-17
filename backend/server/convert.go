@@ -59,6 +59,29 @@ func withEditable(c config.Config, req *oas.Config) config.Config {
 	return c
 }
 
+// dashboardStatus is the dashboard without its lists.
+func dashboardStatus(snap poller.Snapshot, st state) oas.DashboardStatus {
+	d := oas.DashboardStatus{
+		Revision:       snap.Revision + st.revision, // both only grow, so their sum changes when either does
+		GlabError:      oas.NilString{Null: true},
+		DiscoveryError: oas.NilString{Null: true},
+		Status:         oas.NilStatusEvent{Null: true},
+	}
+	if st.glabErr != nil {
+		d.GlabError = oas.NewNilString(st.glabErr.Error())
+	}
+	if snap.DiscoveryErr != nil {
+		d.DiscoveryError = oas.NewNilString(snap.DiscoveryErr.Error())
+	}
+	if snap.Event != nil {
+		d.Status = oas.NewNilStatusEvent(statusEvent(*snap.Event))
+	}
+	for _, rs := range snap.Statuses {
+		d.Repos = append(d.Repos, repoStatus(rs))
+	}
+	return d
+}
+
 func repoStatus(s poller.RepoStatus) oas.RepoStatus {
 	out := oas.RepoStatus{Name: s.Name, Source: oas.RepoStatusSource(s.Source), LastUpdated: oas.NilDateTime{Null: true}, Error: oas.NilString{Null: true}}
 	if !s.LastUpdated.IsZero() {

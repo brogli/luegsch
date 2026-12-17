@@ -74,7 +74,7 @@ func (c Client) mergeRequest(ctx context.Context, repo string, n mrNode) (MergeR
 	if err != nil {
 		return MergeRequest{}, fmt.Errorf("parse MR iid %q: %w", n.IID, err)
 	}
-	discussions, ok := n.Discussions.complete()
+	discussions, ok := n.Notes.complete()
 	if !ok {
 		if discussions, err = c.allDiscussions(ctx, repo, iid); err != nil {
 			return MergeRequest{}, err
@@ -97,7 +97,7 @@ func (c Client) mergeRequest(ctx context.Context, repo string, n mrNode) (MergeR
 	}, nil
 }
 
-// allDiscussions uses REST because it returns every note of a discussion; GraphQL cannot page nested notes.
+// allDiscussions is the fallback for an MR with more comments than mrQuery fetches. REST returns every note.
 func (c Client) allDiscussions(ctx context.Context, repo string, iid int) ([]discussion, error) {
 	path := fmt.Sprintf("projects/%s/merge_requests/%d/discussions", url.PathEscape(repo), iid)
 	out, err := c.api(ctx, "--paginate", "--output", "ndjson", path)

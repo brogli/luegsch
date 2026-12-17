@@ -3,6 +3,7 @@ package poller
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"sync"
 	"time"
@@ -51,6 +52,7 @@ func (s RepoStatus) Polled() bool { return !s.LastUpdated.IsZero() || s.Err != n
 type Poller struct {
 	fetch      Fetch
 	discover   Discover // nil: no discovery
+	changed    func()   // called after every change of the snapshot (REF-2); nil: nobody listens
 	wake       chan struct{}
 	rediscover chan struct{}
 
@@ -63,6 +65,7 @@ type Poller struct {
 	interval     time.Duration
 	state        map[string]*repoState
 	polls        int
+	revision     int // grows whenever the MRs may have changed (REF-3)
 }
 
 type repoState struct {
@@ -71,9 +74,9 @@ type repoState struct {
 	poll   int // number of the repo's last poll; 0: never polled
 }
 
-func New(fetch Fetch, discover Discover, manual []string, interval time.Duration) *Poller {
-	p := &Poller{fetch: fetch, discover: discover, wake: make(chan struct{}, 1), rediscover: make(chan struct{}, 1), state: map[string]*repoState{}}
-	p.Reconfigure(manual, interval)
+func New(fetch Fetch, discover Discover, changed func(), manual []string, interval time.Duration) *Poller {
+	p := &Poller{fetch: fetch, discover: discover, changed: changed, wake: make(chan struct{}, 1), rediscover: make(chan struct{}, 1), state: map[string]*repoState{}}
+	p.configure(manual, interval)
 	return p
 }
 
@@ -121,6 +124,7 @@ func (p *Poller) runDiscovery(ctx context.Context) {
 	p.setEventLocked(Discovering, "")
 	discovering := p.event
 	p.mu.Unlock()
+	p.notify()
 	repos, err := p.discover(ctx)
 	if ctx.Err() != nil {
 		return
@@ -135,13 +139,22 @@ func (p *Poller) runDiscovery(ctx context.Context) {
 	}
 	p.rebuild()
 	p.mu.Unlock()
+	p.notify()
 	p.poke()
 }
 
 func (p *Poller) setEvent(kind EventKind, repo string) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	p.setEventLocked(kind, repo)
+	p.mu.Unlock()
+	p.notify()
+}
+
+// notify reports a change of the snapshot. Never call it holding mu.
+func (p *Poller) notify() {
+	if p.changed != nil {
+		p.changed()
+	}
 }
 
 func (p *Poller) setEventLocked(kind EventKind, repo string) {
@@ -150,6 +163,11 @@ func (p *Poller) setEventLocked(kind EventKind, repo string) {
 
 // Reconfigure applies new settings right away (CFG-4). New repos are polled before all others.
 func (p *Poller) Reconfigure(manual []string, interval time.Duration) {
+	p.configure(manual, interval)
+	p.notify()
+}
+
+func (p *Poller) configure(manual []string, interval time.Duration) {
 	p.mu.Lock()
 	p.manual, p.interval = manual, interval
 	p.rebuild()
@@ -182,6 +200,7 @@ func (p *Poller) rebuild() {
 		state[r] = s
 	}
 	p.state = state
+	p.revision++ // a repo, and with it its MRs, may have left
 }
 
 // Rediscover runs a discovery now instead of at the next interval (DISC-2). Never blocks.
@@ -205,12 +224,13 @@ type Snapshot struct {
 	Statuses     []RepoStatus // in configured repo order
 	Event        *Event       // latest event, nil before the first
 	DiscoveryErr error        // last discovery's error (DISC-4)
+	Revision     int          // grows whenever MRs may have changed (REF-3)
 }
 
 func (p *Poller) Snapshot() Snapshot {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	snap := Snapshot{Statuses: make([]RepoStatus, 0, len(p.repos)), Event: p.event, DiscoveryErr: p.discoveryErr}
+	snap := Snapshot{Statuses: make([]RepoStatus, 0, len(p.repos)), Event: p.event, DiscoveryErr: p.discoveryErr, Revision: p.revision}
 	for _, r := range p.repos {
 		s := p.state[r]
 		snap.MRs = append(snap.MRs, s.mrs...)
@@ -257,6 +277,7 @@ func (p *Poller) sleep(ctx context.Context, d time.Duration) bool {
 
 // store records a poll result. A failure keeps the last good MRs (ERR-2).
 func (p *Poller) store(repo string, mrs []gitlab.MergeRequest, err error) {
+	defer p.notify()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	s, ok := p.state[repo]
@@ -268,6 +289,9 @@ func (p *Poller) store(repo string, mrs []gitlab.MergeRequest, err error) {
 	s.poll = p.polls
 	s.status.Err = err
 	if err == nil {
+		if !reflect.DeepEqual(s.mrs, mrs) {
+			p.revision++
+		}
 		s.mrs = mrs
 		s.status.LastUpdated = time.Now()
 	}

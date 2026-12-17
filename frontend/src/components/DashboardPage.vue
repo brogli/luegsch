@@ -3,7 +3,8 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Message from 'openvue/message'
 import ProgressSpinner from 'openvue/progressspinner'
-import { useGetConfig, useGetDashboard } from '@/api/generated/api'
+import { useGetConfig, type MergeRequest } from '@/api/generated/api'
+import { useDashboard } from '@/api/useDashboard'
 import Button from 'openvue/button'
 import Panel from 'openvue/panel'
 import MergeRequestList from './MergeRequestList.vue'
@@ -12,11 +13,13 @@ import TimeAgo from './TimeAgo.vue'
 const { t } = useI18n()
 defineEmits<{ openSettings: [] }>()
 
-const { data, error } = useGetDashboard({ query: { refetchInterval: 5000 } }) // REF-1
+const { data, error } = useDashboard()
 
 const { data: config } = useGetConfig()
 
 const adding = ref(false)
+// One shared array: a new one per render would re-render every list.
+const noMergeRequests: MergeRequest[] = []
 const repos = computed(() => data.value?.repos ?? [])
 // The config owns list identity; rows are only valid while the dashboard has the same lists.
 const inSync = computed(() => data.value?.lists.length === config.value?.lists.length)
@@ -82,13 +85,15 @@ const allReposPolled = computed(() => repos.value.every((r) => r.lastUpdated || 
       <MergeRequestList
         v-for="(list, i) in config?.lists"
         :key="list.name"
-        :list="{ name: list.name, mergeRequests: inSync ? data.lists[i]!.mergeRequests : [] }"
+        :name="list.name"
+        :merge-requests="inSync ? data.lists[i]!.mergeRequests : noMergeRequests"
         :index="i"
         :loading="!allReposPolled || !inSync"
       />
       <MergeRequestList
         v-if="adding && config"
-        :list="{ name: '', mergeRequests: [] }"
+        name=""
+        :merge-requests="noMergeRequests"
         :index="config?.lists.length ?? 0"
         is-new
         :loading="false"

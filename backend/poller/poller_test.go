@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -77,7 +78,7 @@ func assertCalls(t *testing.T, f *fakeGlab, want ...string) {
 func TestPOLL1_POLL2_POLL5_StartupThenEvenSpacing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFake()
-		stop := run(New(f.fetch, nil, []string{"a", "b", "c"}, 30*time.Second))
+		stop := run(New(f.fetch, nil, nil, []string{"a", "b", "c"}, 30*time.Second))
 		time.Sleep(65 * time.Second)
 		stop()
 		assertCalls(t, f, "a@0", "b@0", "c@0", "a@10", "b@20", "c@30", "a@40", "b@50", "c@60")
@@ -88,7 +89,7 @@ func TestPOLL6_POLL4_OverrunDelaysNextPoll(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFake()
 		f.duration = map[string]time.Duration{"a": 15 * time.Second}
-		p := New(f.fetch, nil, []string{"a", "b"}, 20*time.Second)
+		p := New(f.fetch, nil, nil, []string{"a", "b"}, 20*time.Second)
 		stop := run(p)
 
 		time.Sleep(5 * time.Second)
@@ -114,7 +115,7 @@ func TestERR2_FailureKeepsLastGoodSnapshot(t *testing.T) {
 			}
 			return nil
 		}
-		p := New(f.fetch, nil, []string{"a"}, 10*time.Second)
+		p := New(f.fetch, nil, nil, []string{"a"}, 10*time.Second)
 		stop := run(p)
 		defer stop()
 
@@ -147,7 +148,7 @@ func TestERR2_FailureKeepsLastGoodSnapshot(t *testing.T) {
 func TestCFG4_MR7_ReconfigurePollsNewReposFirst(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFake()
-		p := New(f.fetch, nil, []string{"a", "b"}, 20*time.Second)
+		p := New(f.fetch, nil, nil, []string{"a", "b"}, 20*time.Second)
 		stop := run(p)
 
 		time.Sleep(5 * time.Second)
@@ -175,7 +176,7 @@ func TestCFG4_MR7_ReconfigurePollsNewReposFirst(t *testing.T) {
 func TestCFG4_NoReposIdlesUntilReconfigured(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFake()
-		p := New(f.fetch, nil, nil, 10*time.Second)
+		p := New(f.fetch, nil, nil, nil, 10*time.Second)
 		stop := run(p)
 		defer stop()
 
@@ -192,7 +193,7 @@ func TestDISC1_DISC2_DISC3_DiscoveredReposPolledAndDropped(t *testing.T) {
 		found := [][]string{{"d1", "m"}, {"d2"}}
 		n := 0
 		discover := func(context.Context) ([]string, error) { n++; return found[n-1], nil }
-		p := New(f.fetch, discover, []string{"m"}, time.Hour)
+		p := New(f.fetch, discover, nil, []string{"m"}, time.Hour)
 		stop := run(p)
 		defer stop()
 
@@ -229,7 +230,7 @@ func TestDISC4_FailureKeepsLastDiscoveredAndReportsError_MR8(t *testing.T) {
 			}
 			return []string{"d"}, nil
 		}
-		p := New(f.fetch, discover, nil, time.Hour)
+		p := New(f.fetch, discover, nil, nil, time.Hour)
 		stop := run(p)
 		defer stop()
 
@@ -248,7 +249,7 @@ func TestDISC4_FailureKeepsLastDiscoveredAndReportsError_MR8(t *testing.T) {
 
 func TestMR8_FinishedDiscoveryRestoresPreviousEvent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		p := New(newFake().fetch, func(context.Context) ([]string, error) { return nil, nil }, nil, time.Hour)
+		p := New(newFake().fetch, func(context.Context) ([]string, error) { return nil, nil }, nil, nil, time.Hour)
 		stop := run(p)
 		defer stop()
 		synctest.Wait()
@@ -261,7 +262,7 @@ func TestMR8_FinishedDiscoveryRestoresPreviousEvent(t *testing.T) {
 func TestDISC2_RediscoverRunsDiscoveryNow(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		n := 0
-		p := New(newFake().fetch, func(context.Context) ([]string, error) { n++; return nil, nil }, nil, time.Hour)
+		p := New(newFake().fetch, func(context.Context) ([]string, error) { n++; return nil, nil }, nil, nil, time.Hour)
 		stop := run(p)
 		defer stop()
 		synctest.Wait()
@@ -269,6 +270,52 @@ func TestDISC2_RediscoverRunsDiscoveryNow(t *testing.T) {
 		synctest.Wait()
 		if n != 2 {
 			t.Errorf("discoveries = %d, want 2", n)
+		}
+	})
+}
+
+func TestREF2_REF3_ChangesAreReportedAndRevisionFollowsTheMRs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var title atomic.Value
+		title.Store("one")
+		fetch := func(_ context.Context, repo string) ([]gitlab.MergeRequest, error) {
+			return []gitlab.MergeRequest{{Repo: repo, Title: title.Load().(string)}}, nil
+		}
+		var changes atomic.Int32
+		p := New(fetch, nil, func() { changes.Add(1) }, []string{"a"}, 10*time.Second)
+		if changes.Load() != 0 {
+			t.Fatal("New reported a change; its listener may not exist yet")
+		}
+		stop := run(p)
+		defer stop()
+
+		synctest.Wait()
+		rev, seen := p.Snapshot().Revision, changes.Load()
+		if seen == 0 {
+			t.Fatal("first poll was not reported")
+		}
+
+		time.Sleep(10 * time.Second) // same MRs again: only the status line changes
+		synctest.Wait()
+		if got := p.Snapshot().Revision; got != rev {
+			t.Errorf("revision %d -> %d without a change of the MRs", rev, got)
+		}
+		if changes.Load() == seen {
+			t.Error("second poll was not reported")
+		}
+
+		title.Store("two")
+		time.Sleep(10 * time.Second)
+		synctest.Wait()
+		changed := p.Snapshot().Revision
+		if changed <= rev {
+			t.Errorf("revision stayed %d although an MR changed", rev)
+		}
+
+		seen = changes.Load()
+		p.Reconfigure(nil, 10*time.Second) // the repo and its MRs leave the snapshot (DISC-3)
+		if got := p.Snapshot().Revision; got <= changed || changes.Load() == seen {
+			t.Errorf("removing a repo: revision %d -> %d, reported %v", changed, got, changes.Load() != seen)
 		}
 	})
 }
