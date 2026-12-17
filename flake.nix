@@ -48,7 +48,8 @@
                 runtimeInputs = tools;
                 # exec: the app is the only process left, so signals reach it directly.
                 text = ''
-                  root=$(git rev-parse --show-toplevel)
+                  # pwd: a download without .git, run from its root
+                  root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
                   task --dir "$root" build
                   exec "$root/bin/luegsch" "$@"
                 '';

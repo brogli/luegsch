@@ -1,5 +1,9 @@
 version: "3"
 
+# A go.mod newer than nix's Go fails instead of Go downloading a toolchain outside nix (SEC-3).
+env:
+  GOTOOLCHAIN: local
+
 # Each step skips itself while its sources are unchanged, so an unchanged repo starts at once (RUN-1).
 tasks:
   frontend:
