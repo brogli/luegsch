@@ -4,6 +4,25 @@
   minimumReleaseAge: "7 days",
   // No gomodTidy: generated ogen code is not checked in, so tidy would drop its imports from go.mod.
   postUpdateOptions: [],
+  customManagers: [
+    {
+      customType: "regex",
+      description: "The Nix shell's Node major, in its attribute name.",
+      managerFilePatterns: ["/^flake\\.nix$/"],
+      matchStrings: ["\\bnodejs_(?<currentValue>\\d+)\\b"],
+      depNameTemplate: "node",
+      datasourceTemplate: "node-version",
+      versioningTemplate: "node",
+    },
+    {
+      customType: "regex",
+      description: "The Nix shell's pnpm major, in its attribute name.",
+      managerFilePatterns: ["/^flake\\.nix$/"],
+      matchStrings: ["\\bpnpm_(?<currentValue>\\d+)\\b"],
+      depNameTemplate: "pnpm",
+      datasourceTemplate: "npm",
+    },
+  ],
   nix: { enabled: true },
   platformAutomerge: false,
   lockFileMaintenance: { enabled: true, automerge: true },
@@ -30,10 +49,9 @@
       automerge: true,
     },
     {
-      description: "@types/node majors must match nodejs_* in flake.nix; bump manually.",
-      matchPackageNames: ["@types/node"],
-      matchUpdateTypes: ["major"],
-      enabled: false,
+      description: "Node's major moves in the Nix shell and its types at once.",
+      matchDepNames: ["node", "@types/node"],
+      groupName: "Node",
     },
     {
       description: "No auto-merge for pre-1.0.0 versions. Must come after the automerge rules.",
