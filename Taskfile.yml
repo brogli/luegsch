@@ -6,12 +6,15 @@ tasks:
     desc: Build the frontend into backend/web/dist, which the Go binary embeds
     dir: frontend
     sources:
-      - "**/*"
-      - ../api/openapi.yaml
-      - exclude: node_modules/**/*
+      - src/**/*
       - exclude: src/api/generated/**/*
-      - exclude: coverage/**/*
-      - exclude: .eslintcache
+      - public/**/*
+      - index.html
+      - "*.json"
+      - "*.ts"
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - ../api/openapi.yaml
     generates:
       - ../backend/web/dist/index.html
     cmds:
@@ -50,7 +53,9 @@ tasks:
     deps: [build]
     cmds:
       - treefmt --ci
+      # The lint and test tools; the frontend task skips installing when its build is cached.
+      - pnpm --dir frontend install --frozen-lockfile
       - pnpm --dir frontend exec oxlint --ignore-pattern node_modules .
       - pnpm --dir frontend exec eslint .
-      - pnpm --dir frontend exec vitest --run
+      - pnpm --dir frontend test:unit --run
       - cd backend && go test ./...

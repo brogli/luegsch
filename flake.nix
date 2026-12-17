@@ -48,8 +48,9 @@
                 runtimeInputs = tools;
                 # exec: the app is the only process left, so signals reach it directly.
                 text = ''
-                  task build
-                  exec ./bin/luegsch "$@"
+                  root=$(git rev-parse --show-toplevel)
+                  task --dir "$root" build
+                  exec "$root/bin/luegsch" "$@"
                 '';
               }
             );
