@@ -323,30 +323,38 @@ func TestEvents_REF2_REF3(t *testing.T) {
 
 	cli.err = errors.New("glab: boom") // a banner appears (ERR-1): pushed, lists untouched
 	s.CheckGlab(context.Background())
-	if got := next(); got.GlabError.Null || got.Revision != first.Revision {
-		t.Errorf("after a glab error: %+v, want the error and revision %d", got, first.Revision)
+	if got := next(); got.GlabError.Null || got.Revision != first.Revision || got.ConfigRevision != first.ConfigRevision {
+		t.Errorf("after a glab error: %+v, want the error and the revisions of %+v", got, first)
 	}
 
 	p.revision++ // the poller saw MRs change
 	s.Changed()
 	polled := next()
-	if polled.Revision <= first.Revision {
-		t.Errorf("revision %d -> %d after the MRs changed", first.Revision, polled.Revision)
+	if polled.Revision <= first.Revision || polled.ConfigRevision != first.ConfigRevision {
+		t.Errorf("after the MRs changed: %+v, want a revision above %d and config revision %d", polled, first.Revision, first.ConfigRevision)
 	}
 
 	if _, err := s.PutConfig(context.Background(), &oas.Config{PollingIntervalSeconds: 60, Lists: []oas.List{}}); err != nil {
 		t.Fatal(err)
 	}
 	saved := next()
-	if saved.Revision <= polled.Revision {
-		t.Errorf("revision %d -> %d after the lists were edited", polled.Revision, saved.Revision)
+	if saved.Revision <= polled.Revision || saved.ConfigRevision <= polled.ConfigRevision {
+		t.Errorf("after the lists were edited: %+v, want both revisions above those of %+v", saved, polled)
 	}
 
 	if _, err := s.PutConfig(context.Background(), &oas.Config{PollingIntervalSeconds: 30, Lists: []oas.List{}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := next(); got.Revision != saved.Revision {
-		t.Errorf("revision %d -> %d after a save that left the lists alone", saved.Revision, got.Revision)
+	interval := next()
+	if interval.Revision != saved.Revision || interval.ConfigRevision <= saved.ConfigRevision {
+		t.Errorf("after a save that left the lists alone: %+v, want revision %d and a config revision above %d", interval, saved.Revision, saved.ConfigRevision)
+	}
+
+	if _, err := s.PutConfig(context.Background(), &oas.Config{PollingIntervalSeconds: 30, Lists: []oas.List{}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := next(); got.ConfigRevision != interval.ConfigRevision {
+		t.Errorf("config revision %d -> %d after a save that changed nothing", interval.ConfigRevision, got.ConfigRevision)
 	}
 
 	cli.err, cli.user = nil, "someone-else" // "me" changed (ARCH-6)
@@ -360,8 +368,8 @@ func TestEvents_REF2_REF3(t *testing.T) {
 	if err := json.Unmarshal(do(h, "GET", "127.0.0.1:8484", "/api/dashboard", "").Body.Bytes(), &d); err != nil {
 		t.Fatal(err)
 	}
-	if d.Revision != me.Revision {
-		t.Errorf("dashboard revision %d, stream revision %d", d.Revision, me.Revision)
+	if d.Revision != me.Revision || d.ConfigRevision != me.ConfigRevision {
+		t.Errorf("dashboard revisions %d and %d, stream revisions %d and %d", d.Revision, d.ConfigRevision, me.Revision, me.ConfigRevision)
 	}
 }
 

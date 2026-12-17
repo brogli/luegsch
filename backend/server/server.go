@@ -46,12 +46,13 @@ type Server struct {
 	cli    Glab
 	ver    string
 
-	mu       sync.Mutex
-	cfg      config.Config
-	glabUser string
-	glabHost string // "": unknown
-	glabErr  error
-	revision int // grows whenever the lists config or "me" changed, and with every start (REF-3)
+	mu             sync.Mutex
+	cfg            config.Config
+	glabUser       string
+	glabHost       string // "": unknown
+	glabErr        error
+	revision       int // grows whenever the lists config or "me" changed, and with every start (REF-3)
+	configRevision int // grows whenever the config changed, and with every start
 
 	streamsMu sync.Mutex
 	streams   map[chan struct{}]struct{} // one per open event stream (REF-2)
@@ -59,8 +60,9 @@ type Server struct {
 
 // New serves cfg, which was loaded from path. version is shown in the dashboard (VER-3).
 func New(path string, cfg config.Config, p Poller, glab Glab, version string) *Server {
-	// The revision starts at the start time, so it does not repeat after a restart (REF-3).
-	return &Server{path: path, cfg: cfg, poller: p, cli: glab, ver: version, revision: int(time.Now().Unix()), streams: map[chan struct{}]struct{}{}}
+	// The revisions start at the start time, so they do not repeat after a restart (REF-3).
+	started := int(time.Now().Unix())
+	return &Server{path: path, cfg: cfg, poller: p, cli: glab, ver: version, revision: started, configRevision: started, streams: map[chan struct{}]struct{}{}}
 }
 
 // Handler routes /api to the API and everything else to static.
@@ -96,6 +98,7 @@ func (s *Server) GetDashboard(ctx context.Context) (*oas.Dashboard, error) {
 	status := dashboardStatus(snap, st)
 	d := &oas.Dashboard{
 		Revision:       status.Revision,
+		ConfigRevision: status.ConfigRevision,
 		GlabError:      status.GlabError,
 		DiscoveryError: status.DiscoveryError,
 		Status:         status.Status,
@@ -172,6 +175,9 @@ func (s *Server) PutConfig(ctx context.Context, req *oas.Config) (*oas.Config, e
 	usernameChanged := cfg.Username != s.cfg.Username
 	if usernameChanged || !reflect.DeepEqual(cfg.Lists, s.cfg.Lists) {
 		s.revision++
+	}
+	if !reflect.DeepEqual(cfg, s.cfg) {
+		s.configRevision++
 	}
 	s.cfg = cfg
 	s.Changed()
@@ -252,16 +258,17 @@ func (s *Server) Me() (string, error) {
 
 // state is one consistent read of what the dashboard needs from the server.
 type state struct {
-	cfg      config.Config
-	me       string // ARCH-6
-	glabErr  error  // glab's last check error
-	revision int
+	cfg            config.Config
+	me             string // ARCH-6
+	glabErr        error  // glab's last check error
+	revision       int
+	configRevision int
 }
 
 func (s *Server) state() state {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	st := state{cfg: s.cfg, me: s.cfg.Username, glabErr: s.glabErr, revision: s.revision}
+	st := state{cfg: s.cfg, me: s.cfg.Username, glabErr: s.glabErr, revision: s.revision, configRevision: s.configRevision}
 	if st.me == "" {
 		st.me = s.glabUser
 	}

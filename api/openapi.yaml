@@ -145,11 +145,14 @@ components:
     DashboardStatus:
       description: The dashboard without its lists.
       type: object
-      required: [revision, glabError, discoveryError, status, repos]
+      required: [revision, configRevision, glabError, discoveryError, status, repos]
       properties:
         revision:
           type: integer
           description: Changes whenever the lists may have changed. The lists are re-fetched only then (REF-3).
+        configRevision:
+          type: integer
+          description: Changes whenever the config changed. The config is re-fetched only then.
         glabError:
           type: [string, "null"]
           description: Set when glab is missing or not authenticated.

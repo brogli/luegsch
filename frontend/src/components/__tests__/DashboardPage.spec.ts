@@ -27,6 +27,7 @@ const mr: MergeRequest = {
 
 const dashboard = (overrides: Partial<Dashboard> = {}): Dashboard => ({
   revision: 1,
+  configRevision: 1,
   version: '1.2.3-abc',
   glabError: null,
   discoveryError: null,
@@ -138,9 +139,14 @@ describe('DashboardPage', () => {
     wrapper.fetchMock.mockImplementation(async (url) =>
       Response.json(url.includes('config') ? config : changed),
     )
+    const configFetches = () =>
+      wrapper.fetchMock.mock.calls.filter(([url]) => url.includes('config')).length
+    const before = configFetches()
+    wrapper.streams[0]!.push(dashboard()) // as on connect
     wrapper.streams[0]!.push(changed)
     await vi.waitFor(() => expect(wrapper.text()).toContain('Fix logout'))
     expect(wrapper.dashboardFetches()).toHaveLength(2)
+    expect(configFetches()).toBe(before) // the config did not change
     wrapper.streams[0]!.push(changed) // the lists shown are of this revision now
     await flushPromises()
     expect(wrapper.dashboardFetches()).toHaveLength(2)
@@ -175,6 +181,7 @@ describe('DashboardPage', () => {
     const lists = [...config.lists, { ...config.lists[0]!, name: 'Mine' }]
     const changed = dashboard({
       revision: 2,
+      configRevision: 2,
       lists: [
         ...dashboard().lists,
         { name: 'Mine', mergeRequests: [{ ...mr, title: 'Fix logout' }] },
@@ -183,6 +190,7 @@ describe('DashboardPage', () => {
     wrapper.fetchMock.mockImplementation(async (url) =>
       Response.json(url.includes('config') ? { ...config, lists } : changed),
     )
+    wrapper.streams[0]!.push(dashboard()) // as on connect
     wrapper.streams[0]!.push(changed)
     await vi.waitFor(() => expect(wrapper.text()).toContain('Fix logout'))
     expect(wrapper.text()).toContain('Mine')

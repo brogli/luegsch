@@ -3,6 +3,7 @@ import { promiseTimeout, useDocumentVisibility } from '@vueuse/core'
 import { useQueryClient } from '@tanstack/vue-query'
 import {
   getEvents,
+  getGetConfigQueryKey,
   getGetDashboardQueryKey,
   useGetDashboard,
   type Dashboard,
@@ -22,7 +23,13 @@ export const useDashboard = () => {
 
   // REF-2: every event replaces the status. REF-3: the lists are re-fetched only for a new revision.
   let requested: number | undefined // the revision whose lists are on their way
+  let configRevision: number | undefined // of the config shown
   const apply = (status: DashboardStatus) => {
+    // The config is re-fetched only when it changed, in another tab for one.
+    if (configRevision !== undefined && configRevision !== status.configRevision)
+      void queryClient.invalidateQueries({ queryKey: getGetConfigQueryKey() })
+    configRevision = status.configRevision
+
     const shown = queryClient.getQueryData<Dashboard>(queryKey)
     if (shown) {
       // Keep the revision of the lists shown, so they count as outdated until their re-fetch succeeds.
@@ -36,8 +43,7 @@ export const useDashboard = () => {
     // The next status often follows at once with the same revision; it must not restart the re-fetch.
     if (status.revision === requested && queryClient.isFetching({ queryKey })) return
     requested = status.revision
-    // The config names the lists, so it is re-fetched with them: another tab may have edited them.
-    void queryClient.invalidateQueries(shown ? {} : { queryKey })
+    void queryClient.invalidateQueries({ queryKey })
   }
 
   const listen = async (signal: AbortSignal) => {

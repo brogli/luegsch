@@ -63,6 +63,7 @@ func withEditable(c config.Config, req *oas.Config) config.Config {
 func dashboardStatus(snap poller.Snapshot, st state) oas.DashboardStatus {
 	d := oas.DashboardStatus{
 		Revision:       snap.Revision + st.revision, // both only grow, so their sum changes when either does
+		ConfigRevision: st.configRevision,
 		GlabError:      oas.NilString{Null: true},
 		DiscoveryError: oas.NilString{Null: true},
 		Status:         oas.NilStatusEvent{Null: true},
