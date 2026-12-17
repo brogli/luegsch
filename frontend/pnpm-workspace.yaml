@@ -8,3 +8,6 @@ minimumReleaseAge: 10080
 allowBuilds:
   esbuild: false
   vue-demi: false
+
+# A registry set in the user's own npm config must not redirect the install.
+registry: https://registry.npmjs.org/
