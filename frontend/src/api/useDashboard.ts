@@ -17,8 +17,7 @@ const reconnectDelay = 3000
 export const useDashboard = () => {
   const queryClient = useQueryClient()
   const queryKey = getGetDashboardQueryKey()
-  // REF-3: never stale, so only a new revision re-fetches the lists, not a focus of the window.
-  const { data, error } = useGetDashboard({ query: { staleTime: Infinity } })
+  const { data, error } = useGetDashboard()
   const streamError = shallowRef<Problem>()
 
   // REF-2: every event replaces the status. REF-3: the lists are re-fetched only for a new revision.

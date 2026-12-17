@@ -6,6 +6,7 @@ import OpenVue from 'openvue/config'
 import { VueQueryPlugin } from '@tanstack/vue-query'
 
 import App from './App.vue'
+import { queryClientConfig } from './api/queryClient'
 import { i18n } from './i18n'
 import { AppPreset } from './theme/preset'
 
@@ -23,5 +24,5 @@ createApp(App)
     },
   })
   .use(i18n)
-  .use(VueQueryPlugin)
+  .use(VueQueryPlugin, { queryClientConfig })
   .mount('#app')

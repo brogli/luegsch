@@ -9,6 +9,7 @@ import type {
   MergeRequest,
   RepoStatus,
 } from '@/api/generated/api'
+import { queryClientConfig } from '@/api/queryClient'
 import DashboardPage from '../DashboardPage.vue'
 
 const mr: MergeRequest = {
@@ -83,7 +84,7 @@ const mountWith = async (
     },
   )
   vi.stubGlobal('fetch', fetchMock)
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const queryClient = new QueryClient(queryClientConfig)
   const wrapper = mount(DashboardPage, {
     attachTo: document.body,
     global: { plugins: [OpenVue, [VueQueryPlugin, { queryClient }]] },
@@ -116,6 +117,11 @@ describe('DashboardPage', () => {
   })
   // Registered last, so it runs first: a mounted dashboard keeps listening to the event stream.
   enableAutoUnmount(afterEach)
+
+  it('loads the config once (REF-3)', async () => {
+    const wrapper = await mountWith(dashboard())
+    expect(wrapper.fetchMock.mock.calls.filter(([url]) => url.includes('config'))).toHaveLength(1)
+  })
 
   it('shows a pushed status without re-fetching the lists (REF-2, REF-3)', async () => {
     const wrapper = await mountWith(dashboard())
@@ -228,7 +234,9 @@ describe('DashboardPage', () => {
         : Response.json(url.includes('config') ? config : dashboard()),
     )
     const wrapper = mount(DashboardPage, {
-      global: { plugins: [OpenVue, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
+      global: {
+        plugins: [OpenVue, [VueQueryPlugin, { queryClient: new QueryClient(queryClientConfig) }]],
+      },
     })
     await vi.waitFor(() => expect(wrapper.text()).toContain('Backend request failed: Bad Gateway'))
   })
