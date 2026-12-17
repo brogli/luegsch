@@ -25,6 +25,8 @@ nix run .
 
 It prints its URL, by default <http://127.0.0.1:8484>. It does not open a browser.
 
+The first run downloads the dependencies and builds the app. Later runs rebuild only what changed, so after a `git pull` with no changes to the app it starts at once.
+
 ## Configuration
 
 Configuration lives in `config.toml` in the working directory. With `nix run .` that is the repo root. The file is created with defaults on first start and is gitignored.
@@ -52,6 +54,7 @@ Everything but `port` can be edited in the app. Saving in the app rewrites the f
 `nix develop` gives a shell with all tools. In it:
 
 ```sh
-cd backend && go generate ./... && go run -buildvcs=true . -config ../config.toml   # backend, shares the root config (CFG-1); -buildvcs: commit in the version (VER-3)
-pnpm --dir frontend dev                       # Vite dev server, proxies API calls to the backend
+task run                  # backend, as `nix run .` does
+pnpm --dir frontend dev   # Vite dev server, proxies API calls to the backend
+task ci                   # what CI checks
 ```

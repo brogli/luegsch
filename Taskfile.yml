@@ -1,0 +1,65 @@
+version: "3"
+
+# A go.mod newer than nix's Go fails instead of Go downloading a toolchain outside nix (SEC-3).
+env:
+  GOTOOLCHAIN: local
+
+# Each step skips itself while its sources are unchanged, so an unchanged repo starts at once (RUN-1).
+tasks:
+  frontend:
+    desc: Build the frontend into backend/web/dist, which the Go binary embeds
+    dir: frontend
+    sources:
+      - src/**/*
+      - exclude: src/api/generated/**/*
+      - public/**/*
+      - index.html
+      - "*.json"
+      - "*.ts"
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - ../api/openapi.yaml
+    generates:
+      - ../backend/web/dist/index.html
+    cmds:
+      - pnpm install --frozen-lockfile
+      - pnpm build
+
+  oas:
+    desc: Generate the Go server code from the API contract (API-2)
+    dir: backend
+    sources:
+      - ../api/openapi.yaml
+      - ogen.yml
+      - go.mod
+      - go.sum
+    generates:
+      - oas/*.go
+    cmds:
+      - go generate ./...
+
+  build:
+    desc: Build what changed into bin/luegsch
+    deps: [frontend, oas]
+    dir: backend
+    cmds:
+      # Not skipped: Go's build cache keeps it fast, and the build must restamp the commit (VER-3).
+      - go build -o ../bin/luegsch .
+
+  run:
+    desc: Build what changed and start the app; arguments after -- go to the app
+    deps: [build]
+    cmds:
+      - ./bin/luegsch {{.CLI_ARGS}}
+
+  ci:
+    desc: Format check, lint, tests and build, without fixing anything (CI-2)
+    deps: [build]
+    cmds:
+      - treefmt --ci
+      # The lint and test tools; the frontend task skips installing when its build is cached.
+      - pnpm --dir frontend install --frozen-lockfile
+      - pnpm --dir frontend exec oxlint --ignore-pattern node_modules .
+      - pnpm --dir frontend exec eslint .
+      - pnpm --dir frontend test:unit --run
+      - cd backend && go vet ./... && go test ./...

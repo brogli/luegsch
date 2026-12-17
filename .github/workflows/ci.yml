@@ -15,12 +15,40 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32
       - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
         with:
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.*', '**/go.sum', '**/pnpm-lock.yaml', 'api/openapi.yaml', 'backend/ogen.yml') }}
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.*') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-
           gc-max-store-size-linux: 3G
-      - run: nix flake check -L
+          # Pull requests restore main's; their own would only evict it from the repo's limit.
+          save: ${{ github.ref == 'refs/heads/main' }}
+      # CI-4: downloads keyed on the lock files, Go builds on the Go sources, the last one as fallback.
+      - uses: ./.github/actions/cache
+        with:
+          path: |
+            ~/.local/share/pnpm/store
+            ~/go/pkg/mod
+          key: deps-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml', '**/go.sum') }}
+          restore-keys: deps-${{ runner.os }}-
+      - uses: ./.github/actions/cache
+        with:
+          path: ~/.cache/go-build
+          key: gobuild-${{ runner.os }}-${{ hashFiles('backend/go.sum', 'backend/**/*.go') }}
+          restore-keys: gobuild-${{ runner.os }}-
+      # Task's checksums with the outputs they describe, so unchanged steps are skipped.
+      - uses: ./.github/actions/cache
+        with:
+          path: |
+            .task
+            backend/web/dist
+            backend/oas
+            frontend/src/api/generated
+          key: task-${{ runner.os }}-${{ hashFiles('Taskfile.yml', 'api/**', 'frontend/**', 'backend/ogen.yml', 'backend/go.*') }}
+          restore-keys: task-${{ runner.os }}-
+      - run: nix develop --command task ci
