@@ -15,8 +15,7 @@ import ConditionChips from './ConditionChips.vue'
 import TimeAgo from './TimeAgo.vue'
 
 const { t, te } = useI18n()
-// name and mergeRequests are separate props: one object prop would be new on every render of the
-// dashboard and re-render the whole table each time the status line changes.
+// Separate props: one object prop would be new on every render and re-render the whole table.
 const props = defineProps<{
   name: string
   mergeRequests: MergeRequest[]

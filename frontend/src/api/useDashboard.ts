@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, shallowRef, watch } from 'vue'
+import { computed, shallowRef, watchEffect } from 'vue'
 import { promiseTimeout, useDocumentVisibility } from '@vueuse/core'
 import { useQueryClient } from '@tanstack/vue-query'
 import {
@@ -16,7 +16,8 @@ const reconnectDelay = 3000
 export const useDashboard = () => {
   const queryClient = useQueryClient()
   const queryKey = getGetDashboardQueryKey()
-  const { data, error } = useGetDashboard()
+  // REF-3: never stale, so only a new revision re-fetches the lists, not a focus of the window.
+  const { data, error } = useGetDashboard({ query: { staleTime: Infinity } })
   const streamError = shallowRef<Problem>()
 
   // REF-2: every event replaces the status. REF-3: the lists are re-fetched only for a new revision.
@@ -30,7 +31,9 @@ export const useDashboard = () => {
         revision: shown.revision,
       })
     }
-    if (shown?.revision !== status.revision) void queryClient.invalidateQueries({ queryKey })
+    if (shown?.revision === status.revision) return
+    // The config names the lists, so it is re-fetched with them: another tab may have edited them.
+    void queryClient.invalidateQueries(shown ? {} : { queryKey })
   }
 
   const listen = async (signal: AbortSignal) => {
@@ -49,19 +52,12 @@ export const useDashboard = () => {
 
   // REF-4: a hidden dashboard holds no connection.
   const visibility = useDocumentVisibility()
-  let stream: AbortController | undefined
-  watch(
-    visibility,
-    (state) => {
-      stream?.abort()
-      stream = undefined
-      if (state !== 'visible') return
-      stream = new AbortController()
-      void listen(stream.signal)
-    },
-    { immediate: true },
-  )
-  onScopeDispose(() => stream?.abort())
+  watchEffect((onCleanup) => {
+    if (visibility.value !== 'visible') return
+    const stream = new AbortController()
+    onCleanup(() => stream.abort())
+    void listen(stream.signal)
+  })
 
   return { data, error: computed(() => error.value ?? streamError.value) }
 }

@@ -181,12 +181,16 @@ func (p *Poller) rebuild() {
 	for _, r := range p.manual {
 		manual[r] = true
 	}
-	p.repos = slices.Clone(p.manual)
+	repos := slices.Clone(p.manual)
 	for _, r := range p.discovered {
 		if !manual[r] {
-			p.repos = append(p.repos, r)
+			repos = append(repos, r)
 		}
 	}
+	if !slices.Equal(repos, p.repos) {
+		p.revision++ // a repo, and with it its MRs, may have left
+	}
+	p.repos = repos
 	state := make(map[string]*repoState, len(p.repos))
 	for _, r := range p.repos {
 		s, ok := p.state[r]
@@ -200,7 +204,6 @@ func (p *Poller) rebuild() {
 		state[r] = s
 	}
 	p.state = state
-	p.revision++ // a repo, and with it its MRs, may have left
 }
 
 // Rediscover runs a discovery now instead of at the next interval (DISC-2). Never blocks.
@@ -277,7 +280,7 @@ func (p *Poller) sleep(ctx context.Context, d time.Duration) bool {
 
 // store records a poll result. A failure keeps the last good MRs (ERR-2).
 func (p *Poller) store(repo string, mrs []gitlab.MergeRequest, err error) {
-	defer p.notify()
+	defer p.notify() // deferred first, so it runs after the unlock
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	s, ok := p.state[repo]

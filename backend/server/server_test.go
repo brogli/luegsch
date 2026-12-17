@@ -342,6 +342,13 @@ func TestEvents_REF2_REF3(t *testing.T) {
 		t.Errorf("revision %d -> %d after the lists were edited", polled.Revision, saved.Revision)
 	}
 
+	if _, err := s.PutConfig(context.Background(), &oas.Config{PollingIntervalSeconds: 30, Lists: []oas.List{}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := next(); got.Revision != saved.Revision {
+		t.Errorf("revision %d -> %d after a save that left the lists alone", saved.Revision, got.Revision)
+	}
+
 	cli.err, cli.user = nil, "someone-else" // "me" changed (ARCH-6)
 	s.CheckGlab(context.Background())
 	me := next()

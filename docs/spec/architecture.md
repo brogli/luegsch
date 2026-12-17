@@ -35,7 +35,7 @@
 
 - REF-2: The backend pushes every change of what the dashboard shows to the open dashboard, which shows it right away.
 - REF-3: The lists are sent only when they may have changed. A change of the status line or of a banner alone does not send them again.
-- REF-4: A dashboard in a hidden browser tab holds no connection to the backend. It catches up when it is shown again.
+- REF-4: The dashboard works in any number of browser tabs at once. One in a hidden tab may fall behind; it catches up when it is shown again.
 
 ## Errors
 

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"strconv"
 	"sync"
 	"time"
@@ -50,7 +51,7 @@ type Server struct {
 	glabUser string
 	glabHost string // "": unknown
 	glabErr  error
-	revision int // grows whenever the config or "me" changed, and with every start (REF-3)
+	revision int // grows whenever the lists config or "me" changed, and with every start (REF-3)
 
 	streamsMu sync.Mutex
 	streams   map[chan struct{}]struct{} // one per open event stream (REF-2)
@@ -59,7 +60,7 @@ type Server struct {
 // New serves cfg, which was loaded from path. version is shown in the dashboard (VER-3).
 func New(path string, cfg config.Config, p Poller, glab Glab, version string) *Server {
 	// The revision starts at the start time, so it does not repeat after a restart (REF-3).
-	return &Server{path: path, cfg: cfg, poller: p, cli: glab, ver: version, revision: int(time.Now().Unix())}
+	return &Server{path: path, cfg: cfg, poller: p, cli: glab, ver: version, revision: int(time.Now().Unix()), streams: map[chan struct{}]struct{}{}}
 }
 
 // Handler routes /api to the API and everything else to static.
@@ -142,9 +143,6 @@ func (s *Server) listen() (changed <-chan struct{}, stop func()) {
 	ch := make(chan struct{}, 1)
 	s.streamsMu.Lock()
 	defer s.streamsMu.Unlock()
-	if s.streams == nil {
-		s.streams = map[chan struct{}]struct{}{}
-	}
 	s.streams[ch] = struct{}{}
 	return ch, func() {
 		s.streamsMu.Lock()
@@ -172,8 +170,10 @@ func (s *Server) PutConfig(ctx context.Context, req *oas.Config) (*oas.Config, e
 		return nil, err
 	}
 	usernameChanged := cfg.Username != s.cfg.Username
+	if usernameChanged || !reflect.DeepEqual(cfg.Lists, s.cfg.Lists) {
+		s.revision++
+	}
 	s.cfg = cfg
-	s.revision++
 	s.Changed()
 	if usernameChanged {
 		s.poller.Rediscover() // "me" changed (ARCH-6)
@@ -293,7 +293,7 @@ func (s *Server) CheckGlab(ctx context.Context) {
 	if err == nil {
 		host, _ = s.cli.Host(ctx) // on failure the host stays unknown
 	}
-	defer s.Changed() // the banner (ERR-1) or "me" may have changed
+	defer s.Changed() // the banner (ERR-1) or "me" may have changed; deferred first, so it runs after the unlock
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err == nil {

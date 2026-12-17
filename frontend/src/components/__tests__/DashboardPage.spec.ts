@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import OpenVue from 'openvue/config'
 import type {
@@ -50,9 +50,6 @@ const config: Config = {
   ],
 }
 
-// A mounted dashboard keeps listening to the event stream, so each test unmounts its own.
-const mounted: VueWrapper[] = []
-
 // A fake event stream; the test pushes statuses into it.
 const eventStream = () => {
   let controller!: ReadableStreamDefaultController<Uint8Array>
@@ -64,8 +61,9 @@ const eventStream = () => {
   }
 }
 
+// body is the dashboard, or a function that answers each fetch of it.
 const mountWith = async (
-  body: Dashboard,
+  body: Dashboard | (() => Promise<Response>),
   putResponse: Response = Response.json(config),
   cfg: Config = config,
 ) => {
@@ -78,9 +76,9 @@ const mountWith = async (
         streams.push(stream)
         return stream.response
       }
-      return init?.method === 'PUT'
-        ? putResponse
-        : Response.json(url.includes('config') ? cfg : body)
+      if (init?.method === 'PUT') return putResponse
+      if (url.includes('config')) return Response.json(cfg)
+      return typeof body === 'function' ? body() : Response.json(body)
     },
   )
   vi.stubGlobal('fetch', fetchMock)
@@ -89,7 +87,6 @@ const mountWith = async (
     attachTo: document.body,
     global: { plugins: [OpenVue, [VueQueryPlugin, { queryClient }]] },
   })
-  mounted.push(wrapper)
   await flushPromises()
   const dashboardFetches = () => fetchMock.mock.calls.filter(([url]) => url.includes('dashboard'))
   return Object.assign(wrapper, { fetchMock, streams, dashboardFetches })
@@ -97,7 +94,7 @@ const mountWith = async (
 
 const setVisibility = (state: DocumentVisibilityState) => {
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state)
-  document.dispatchEvent(new Event('visibilitychange'))
+  document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
 }
 
 const click = (w: Awaited<ReturnType<typeof mountWith>>, label: string) =>
@@ -112,11 +109,12 @@ const putBody = (w: Awaited<ReturnType<typeof mountWith>>) =>
 
 describe('DashboardPage', () => {
   afterEach(() => {
-    mounted.splice(0).forEach((wrapper) => wrapper.unmount())
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     document.body.innerHTML = ''
   })
+  // Registered last, so it runs first: a mounted dashboard keeps listening to the event stream.
+  enableAutoUnmount(afterEach)
 
   it('shows a pushed status without re-fetching the lists (REF-2, REF-3)', async () => {
     const wrapper = await mountWith(dashboard())
@@ -137,13 +135,33 @@ describe('DashboardPage', () => {
       revision: 2,
       lists: [{ name: 'To review', mergeRequests: [{ ...mr, title: 'Fix logout' }] }],
     })
-    wrapper.fetchMock.mockImplementation(async () => Response.json(changed))
+    wrapper.fetchMock.mockImplementation(async (url) =>
+      Response.json(url.includes('config') ? config : changed),
+    )
     wrapper.streams[0]!.push(changed)
     await vi.waitFor(() => expect(wrapper.text()).toContain('Fix logout'))
     expect(wrapper.dashboardFetches()).toHaveLength(2)
     wrapper.streams[0]!.push(changed) // the lists shown are of this revision now
     await flushPromises()
     expect(wrapper.dashboardFetches()).toHaveLength(2)
+  })
+
+  it('shows a list that another tab added (REF-2, REF-4)', async () => {
+    const wrapper = await mountWith(dashboard())
+    const lists = [...config.lists, { ...config.lists[0]!, name: 'Mine' }]
+    const changed = dashboard({
+      revision: 2,
+      lists: [
+        ...dashboard().lists,
+        { name: 'Mine', mergeRequests: [{ ...mr, title: 'Fix logout' }] },
+      ],
+    })
+    wrapper.fetchMock.mockImplementation(async (url) =>
+      Response.json(url.includes('config') ? { ...config, lists } : changed),
+    )
+    wrapper.streams[0]!.push(changed)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Fix logout'))
+    expect(wrapper.text()).toContain('Mine')
   })
 
   it('holds no connection while hidden and reconnects when shown (REF-4)', async () => {
@@ -156,6 +174,19 @@ describe('DashboardPage', () => {
     setVisibility('visible')
     await vi.waitFor(() => expect(wrapper.streams).toHaveLength(2))
     expect(wrapper.streams[1]!.signal.aborted).toBe(false)
+    await flushPromises()
+    expect(wrapper.dashboardFetches()).toHaveLength(1) // REF-3: being shown again is no change
+  })
+
+  it('loads the lists once when the first status arrives before them (REF-3)', async () => {
+    const answers: ((res: Response) => void)[] = []
+    const wrapper = await mountWith(() => new Promise((answer) => answers.push(answer)))
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    wrapper.streams[0]!.push(dashboard())
+    await vi.waitFor(() => expect(invalidate).toHaveBeenCalled()) // the status was first
+    answers.forEach((answer) => answer(Response.json(dashboard())))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Fix login'))
+    expect(wrapper.dashboardFetches()).toHaveLength(1)
   })
 
   it('shows a banner when the event stream cannot connect (REF-2)', async () => {
@@ -167,7 +198,6 @@ describe('DashboardPage', () => {
     const wrapper = mount(DashboardPage, {
       global: { plugins: [OpenVue, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
     })
-    mounted.push(wrapper)
     await vi.waitFor(() => expect(wrapper.text()).toContain('Backend request failed: Bad Gateway'))
   })
 

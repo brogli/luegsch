@@ -312,6 +312,11 @@ func TestREF2_REF3_ChangesAreReportedAndRevisionFollowsTheMRs(t *testing.T) {
 			t.Errorf("revision stayed %d although an MR changed", rev)
 		}
 
+		p.Reconfigure([]string{"a"}, 10*time.Second) // same repos: the lists cannot have changed
+		if got := p.Snapshot().Revision; got != changed {
+			t.Errorf("revision %d -> %d although the repos stayed the same", changed, got)
+		}
+
 		seen = changes.Load()
 		p.Reconfigure(nil, 10*time.Second) // the repo and its MRs leave the snapshot (DISC-3)
 		if got := p.Snapshot().Revision; got <= changed || changes.Load() == seen {
