@@ -20,7 +20,27 @@ jobs:
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32
       - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
         with:
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.*', '**/go.sum', '**/pnpm-lock.yaml', 'api/openapi.yaml', 'backend/ogen.yml') }}
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.*') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-
-          gc-max-store-size-linux: 3G
-      - run: nix flake check -L
+          gc-max-store-size-linux: 2G
+      - name: Cache paths
+        id: paths
+        run: |
+          nix develop --command bash -c '
+            echo "pnpm=$(pnpm store path --silent)"
+            echo "gomod=$(go env GOMODCACHE)"
+            echo "gobuild=$(go env GOCACHE)"' >> "$GITHUB_OUTPUT"
+      # CI-4: downloads keyed on the lock files, builds on the commit with the last one as fallback.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.paths.outputs.pnpm }}
+            ${{ steps.paths.outputs.gomod }}
+          key: deps-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml', '**/go.sum') }}
+          restore-keys: deps-${{ runner.os }}-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.paths.outputs.gobuild }}
+          key: gobuild-${{ runner.os }}-${{ github.sha }}
+          restore-keys: gobuild-${{ runner.os }}-
+      - run: nix develop --command task ci

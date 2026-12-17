@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	_ "embed"
 	"runtime/debug"
 	"strings"
@@ -12,11 +11,8 @@ import (
 //go:embed VERSION
 var semver string
 
-// commit is set by the nix build, which has no .git for Go to stamp from.
-var commit string
-
 // version is shown in the dashboard footer (VER-3).
-var version = strings.TrimSpace(semver) + "-" + cmp.Or(commit, vcsCommit())
+var version = strings.TrimSpace(semver) + "-" + vcsCommit()
 
 // vcsCommit reads the commit Go stamps into builds made inside a git checkout.
 func vcsCommit() string {
