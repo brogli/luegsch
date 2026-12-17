@@ -23,21 +23,23 @@ jobs:
           primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.*') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-
           gc-max-store-size-linux: 3G
+          # Pull requests restore main's; their own would only evict it from the repo's limit.
+          save: ${{ github.ref == 'refs/heads/main' }}
       # CI-4: downloads keyed on the lock files, Go builds on the Go sources, the last one as fallback.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: ./.github/actions/cache
         with:
           path: |
             ~/.local/share/pnpm/store
             ~/go/pkg/mod
           key: deps-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml', '**/go.sum') }}
           restore-keys: deps-${{ runner.os }}-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: ./.github/actions/cache
         with:
           path: ~/.cache/go-build
           key: gobuild-${{ runner.os }}-${{ hashFiles('backend/go.sum', 'backend/**/*.go') }}
           restore-keys: gobuild-${{ runner.os }}-
       # Task's checksums with the outputs they describe, so unchanged steps are skipped.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: ./.github/actions/cache
         with:
           path: |
             .task
