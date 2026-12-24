@@ -22,7 +22,7 @@
   "dependencies": {
     "@openuxkit/themes": "1.4.1",
     "@openvue/openicons": "1.4.0",
-    "@tanstack/vue-query": "5.108.7",
+    "@tanstack/vue-query": "5.108.8",
     "@vueuse/core": "15.1.0",
     "openvue": "1.2.0",
     "vue": "3.5.47",
