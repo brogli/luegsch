@@ -15,8 +15,8 @@ importers:
         specifier: 1.4.0
         version: 1.4.0
       '@tanstack/vue-query':
-        specifier: 5.108.8
-        version: 5.108.8(vue@3.5.48(typescript@6.0.3))
+        specifier: 5.108.9
+        version: 5.108.9(vue@3.5.48(typescript@6.0.3))
       '@vueuse/core':
         specifier: 15.1.0
         version: 15.1.0(vue@3.5.48(typescript@6.0.3))
@@ -80,7 +80,7 @@ importers:
         version: 9.1.0
       orval:
         specifier: 8.54.0
-        version: 8.54.0(@tanstack/vue-query@5.108.8(vue@3.5.48(typescript@6.0.3)))(zod@4.6.7)
+        version: 8.54.0(@tanstack/vue-query@5.108.9(vue@3.5.48(typescript@6.0.3)))(zod@4.6.7)
       oxfmt:
         specifier: 0.83.0
         version: 0.83.0
@@ -1164,11 +1164,11 @@ packages:
     resolution: {integrity: sha512-DIpUSOhPfQ7u/qfUi/Wgm0wBO56MyBYXGvnlI0NcauDRPqdBUlAZZjW2Dxm92m+k1UWVhKw8YJ4f47+75Aujyw==}
     engines: {node: '>=20'}
 
-  '@tanstack/query-core@5.108.8':
-    resolution: {integrity: sha512-oApytzRNEEVTo+dA+a0vWyhFyQ5ohCo/4en6mSbm6pAdfB1jt2UAlIndfQXdaIyiup9RC8c5kd7UoRzQqQWUkQ==}
+  '@tanstack/query-core@5.108.9':
+    resolution: {integrity: sha512-ymbA7PTXmWQPAxCnw6FyOzsQuUQih6RbA0SE3hUIVitjIbgR0uni2RBg/hmCs5TiPJlQTidtDfwK6DRUrb7zRw==}
 
-  '@tanstack/vue-query@5.108.8':
-    resolution: {integrity: sha512-l16f4VTo/iaOYFMOJsaxzF33t48FNgjBH96jq1kAXCCzz5pAuQN0kORIyx6iZdwfiWxw9QPoKML76RS7LTOmpw==}
+  '@tanstack/vue-query@5.108.9':
+    resolution: {integrity: sha512-6waIEFRcj09qv88CiU0W2HVI+w2YVxDxFnHDi4Hamaep40AWFvZj+/7/33TITBhZVpqscdfhK3KlllIoKetm+w==}
     peerDependencies:
       '@vue/composition-api': ^1.1.2
       vue: ^2.6.0 || ^3.3.0
@@ -2883,12 +2883,12 @@ snapshots:
       - '@faker-js/faker'
       - '@modelcontextprotocol/server'
 
-  '@orval/query@8.54.0(@tanstack/vue-query@5.108.8(vue@3.5.48(typescript@6.0.3)))':
+  '@orval/query@8.54.0(@tanstack/vue-query@5.108.9(vue@3.5.48(typescript@6.0.3)))':
     dependencies:
       '@orval/core': 8.54.0
       '@orval/fetch': 8.54.0
     optionalDependencies:
-      '@tanstack/vue-query': 5.108.8(vue@3.5.48(typescript@6.0.3))
+      '@tanstack/vue-query': 5.108.9(vue@3.5.48(typescript@6.0.3))
     transitivePeerDependencies:
       - '@faker-js/faker'
       - '@modelcontextprotocol/server'
@@ -3282,12 +3282,12 @@ snapshots:
     dependencies:
       remove-accents: 0.5.0
 
-  '@tanstack/query-core@5.108.8': {}
+  '@tanstack/query-core@5.108.9': {}
 
-  '@tanstack/vue-query@5.108.8(vue@3.5.48(typescript@6.0.3))':
+  '@tanstack/vue-query@5.108.9(vue@3.5.48(typescript@6.0.3))':
     dependencies:
       '@tanstack/match-sorter-utils': 9.2.6
-      '@tanstack/query-core': 5.108.8
+      '@tanstack/query-core': 5.108.9
       '@vue/devtools-api': 6.6.4
       vue: 3.5.48(typescript@6.0.3)
       vue-demi: 0.14.10(vue@3.5.48(typescript@6.0.3))
@@ -4205,7 +4205,7 @@ snapshots:
       type-check: 0.4.0
       word-wrap: 1.2.5
 
-  orval@8.54.0(@tanstack/vue-query@5.108.8(vue@3.5.48(typescript@6.0.3)))(zod@4.6.7):
+  orval@8.54.0(@tanstack/vue-query@5.108.9(vue@3.5.48(typescript@6.0.3)))(zod@4.6.7):
     dependencies:
       '@commander-js/extra-typings': 15.1.0(commander@15.1.0)
       '@orval/angular': 8.54.0
@@ -4217,7 +4217,7 @@ snapshots:
       '@orval/mcp': 8.54.0(zod@4.6.7)
       '@orval/mock': 8.54.0
       '@orval/pinia-colada': 8.54.0
-      '@orval/query': 8.54.0(@tanstack/vue-query@5.108.8(vue@3.5.48(typescript@6.0.3)))
+      '@orval/query': 8.54.0(@tanstack/vue-query@5.108.9(vue@3.5.48(typescript@6.0.3)))
       '@orval/solid-start': 8.54.0
       '@orval/swr': 8.54.0
       '@orval/valibot': 8.54.0
